@@ -54,6 +54,7 @@ export async function handleChatMessage(req: AuthRequest, res: Response, next: N
         filters: ["search", "size", "outfit", "cart"].some((intent) => intent === turn.intent) ? turn.filters : undefined,
         resultProductIds: ["search", "size", "outfit", "compare", "cart"].some((intent) => intent === turn.intent) ? context.resultProductIds : undefined,
         purchasePending: undefined,
+        awaiting: undefined,
         orderId: undefined,
         province: undefined,
         express: turn.intent === "shipping" ? turn.express : undefined,
@@ -72,7 +73,10 @@ export async function handleChatMessage(req: AuthRequest, res: Response, next: N
       if (turn.ordinal !== undefined && !turn.productId) {
         reply = { text: "Mình chưa xác định được mẫu theo số thứ tự đó. Bạn chọn một thẻ đã hiển thị hoặc gửi tên sản phẩm nhé.", question: true };
       } else switch (turn.intent) {
-        case "search": reply = await searchProducts(turn.ordinal !== undefined ? {} : turn.filters, turn.productId); break;
+        case "search":
+          reply = await searchProducts(turn.ordinal !== undefined ? {} : turn.filters, turn.productId);
+          if (!reply.question) delete shopContext.resultProductIds;
+          break;
         case "compare": reply = await compareProducts(turn); break;
         case "size": reply = await adviseSize(turn); break;
         case "outfit": reply = await makeOutfit(turn); break;
@@ -118,11 +122,12 @@ export async function handleChatMessage(req: AuthRequest, res: Response, next: N
         delete shopContext.hip;
         delete shopContext.fit;
       }
-      context = shopContext;
+      if (reply.question && (turn.intent === "size" || turn.intent === "compare")) shopContext.awaiting = turn.intent;
+      if (turn.intent !== undefined) context = shopContext;
       if (reply.question) {
         if (!question) {
           question = reply;
-          questionContext = shopContext;
+          questionContext = context;
         }
         continue;
       }

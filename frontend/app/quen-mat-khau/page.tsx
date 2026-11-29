@@ -83,6 +83,16 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell>
+      <div className={styles.stepRow}>
+        <span className={styles.iconBadge} aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
+            <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            <circle cx="12" cy="15.2" r="1.2" fill="currentColor" />
+          </svg>
+        </span>
+        <span className={styles.stepPill}>{request ? "Bước 2 / 2 · Đặt mật khẩu" : "Bước 1 / 2 · Xác minh email"}</span>
+      </div>
       <h1 className={styles.title}>{request ? "Đặt mật khẩu mới" : "Quên mật khẩu?"}</h1>
       <p className={styles.subtitle}>
         {request
@@ -139,7 +149,7 @@ export default function ForgotPasswordPage() {
         </form>
       )}
       {error && <p className={styles.loginError} role="alert">{error}</p>}
-      <p className={styles.resetHelp}>Bạn vẫn có thể dùng Google để đăng nhập tài khoản đã liên kết sau khi đặt lại mật khẩu.</p>
+      <p className={styles.resetHelp}>Tài khoản đăng nhập bằng Google không hỗ trợ quên mật khẩu — vui lòng chọn &ldquo;Tiếp tục với Google&rdquo; ở trang đăng nhập.</p>
       <p className={styles.resetHelp}>Cần hỗ trợ hoặc mất quyền truy cập email? <Link className={styles.textLink} href="/contact?topic=tai-khoan">Liên hệ cửa hàng</Link></p>
       <p className={styles.switch}><Link href="/dang-nhap">Quay lại đăng nhập</Link></p>
     </AuthShell>

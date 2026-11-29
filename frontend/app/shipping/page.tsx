@@ -15,20 +15,20 @@ const SHIPPING_ZONES = [
     zone: "Ngoại thành Hà Nội & TP. HCM",
     standardTime: "2 – 3 ngày làm việc",
     standardFee: "30.000 VND (Miễn phí từ 500.000 VND)",
-    expressTime: "Trong ngày / Hôm sau",
+    expressTime: "Trong ngày / hôm sau nếu địa chỉ được hỗ trợ",
   },
   {
     zone: "Các tỉnh / thành phố khác",
     standardTime: "3 – 5 ngày làm việc",
     standardFee: "30.000 VND (Miễn phí từ 500.000 VND)",
-    expressTime: "Theo đơn vị vận chuyển",
+    expressTime: "Kiểm tra vùng phục vụ tại bước thanh toán",
   },
 ];
 
 const DELIVERY_STEPS = [
   { step: "01", title: "Xác nhận đơn hàng", desc: "Hệ thống ghi nhận đơn ngay sau khi bạn hoàn tất thanh toán hoặc xác nhận COD." },
   { step: "02", title: "Kiểm tra & đóng gói", desc: "Sản phẩm được kiểm tra chất lượng, giữ nguyên tem mác và đóng gói tiêu chuẩn." },
-  { step: "03", title: "Bàn giao vận chuyển", desc: "Trạng thái đơn tự động chuyển sang Đang giao trong mục Đơn hàng của tôi." },
+  { step: "03", title: "Bàn giao vận chuyển", desc: "Sau khi cửa hàng ghi nhận bàn giao, đơn chuyển sang Đang giao trong mục Đơn hàng của tôi." },
   { step: "04", title: "Nhận hàng & kiểm tra", desc: "Bạn kiểm tra ngoại quan gói hàng, đối chiếu sản phẩm và hoàn tất nhận hàng." },
 ];
 

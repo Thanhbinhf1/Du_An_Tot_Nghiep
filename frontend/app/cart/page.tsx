@@ -216,13 +216,12 @@ function CartContent({ token }: { token: string }) {
 
                     {variant && (
                       <p
-                        className={`cart-stock-note ${
-                          stockRemaining <= 0
+                        className={`cart-stock-note ${stockRemaining <= 0
                             ? "out"
                             : stockRemaining <= 5
                               ? "low"
                               : "ok"
-                        }`}
+                          }`}
                       >
                         {stockRemaining <= 0
                           ? "Biến thể này đã hết hàng"

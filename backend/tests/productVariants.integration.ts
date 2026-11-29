@@ -608,12 +608,14 @@ test("Product Variants: HTTP + xác thực + MongoDB thật", async (t) => {
       { name: "Google Reset Fixture", email: "google@reset-test.invalid", auth_provider: "google", google_sub: randomUUID() },
       { name: "Blocked Reset Fixture", email: "blocked@reset-test.invalid", password: testHash, is_blocked: true },
     ]);
+    const challengesBefore = await PasswordReset.countDocuments();
     for (const address of ["missing@reset-test.invalid", "blocked@reset-test.invalid"]) {
       const result = await send(address);
-      assert.equal(result.status, 202);
-      assert.equal(result.body.data.message, first.body.data.message);
-      assert.equal((await reset(result.body.data.request_id, "000000", randomUUID(), address)).status, 400);
+      assert.equal(result.status, 404);
+      assert.equal(result.body.message, "Không tìm thấy tài khoản.");
+      assert.equal(result.body.data?.request_id, undefined);
     }
+    assert.equal(await PasswordReset.countDocuments(), challengesBefore);
     assert.equal(deliveries.length, 1);
     const firstCode = latest().code;
     assert.equal((await reset(first.body.data.request_id, firstCode, "short")).status, 400);
@@ -668,6 +670,7 @@ test("Product Variants: HTTP + xác thực + MongoDB thật", async (t) => {
     // Giới hạn gửi theo email vẫn có hiệu lực sau nhiều lần gửi lại.
     await PasswordResetLimit.deleteMany({});
     const limitedEmail = "rate-limit@reset-test.invalid";
+    await User.create({ name: "Rate limit fixture", email: limitedEmail, password: testHash });
     for (let index = 0; index < 5; index++) {
       await allowResend();
       assert.equal((await send(limitedEmail)).status, 202);
@@ -676,7 +679,7 @@ test("Product Variants: HTTP + xác thực + MongoDB thật", async (t) => {
     assert.equal((await send(limitedEmail)).status, 429);
     await PasswordResetLimit.deleteMany({});
     for (let index = 0; index < 30; index++) {
-      assert.equal((await send(`ip-limit-${index}@reset-test.invalid`)).status, 202);
+      assert.equal((await send(`ip-limit-${index}@reset-test.invalid`)).status, 404);
     }
     assert.equal((await send("ip-limit-31@reset-test.invalid")).status, 429);
 

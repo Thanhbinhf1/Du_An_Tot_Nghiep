@@ -249,22 +249,59 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
               <p className="empty-state">{activeColor ? `Chưa có ảnh cho màu ${activeColor}` : "Chưa có ảnh sản phẩm"}</p>
             )}
           </div>
+
+          {/* MÔ TẢ SẢN PHẨM (Cột trái dưới thư viện ảnh — chuẩn bố cục UNIQLO) */}
+          <section className="product-description-section" aria-label="Mô tả sản phẩm">
+            <h2 className="product-desc-heading">Mô tả</h2>
+            <p className="product-desc-code">
+              Mã sản phẩm: {[variant?.sku || product.id.slice(-6).toUpperCase(), product.brand].filter(Boolean).join(" · ")}
+            </p>
+            <div className="product-details-list">
+              <details open>
+                <summary>Chi tiết</summary>
+                <div className="product-detail-content">
+                  <p>{product.description || "Chưa có mô tả chi tiết cho sản phẩm này."}</p>
+                </div>
+              </details>
+              <details>
+                <summary>Chất liệu / Cách chăm sóc</summary>
+                <div className="product-detail-content">
+                  <p>
+                    <strong>Chất liệu:</strong> {product.material || "Đang cập nhật thông tin chất liệu."}
+                  </p>
+                  {product.careInstructions && (
+                    <p>
+                      <strong>Hướng dẫn bảo quản:</strong> {product.careInstructions}
+                    </p>
+                  )}
+                </div>
+              </details>
+              <details>
+                <summary>Giao hàng / Đổi trả</summary>
+                <div className="product-detail-content">
+                  <p>
+                    Phí giao hàng được tính tự động khi thanh toán (miễn phí giao tiêu chuẩn cho đơn từ 500.000 VND). Xem{" "}
+                    <Link href="/shipping">chính sách giao hàng</Link> và{" "}
+                    <Link href="/returns">chính sách đổi trả trong 30 ngày</Link>.
+                  </p>
+                </div>
+              </details>
+            </div>
+          </section>
+
+          <ProductReviews productId={product.id} />
         </div>
 
-        {/* 2. THÔNG TIN SẢN PHẨM & BIẾN THỂ */}
+        {/* 2. CỘT PHẢI STICKY: THÔNG TIN MUA HÀNG & BIẾN THỂ */}
         <section className="product-info" aria-label="Thông tin sản phẩm">
           <h1 className="product-title">{product.name}</h1>
-          <div className="product-meta-header">
-            <p className="product-code">{[product.brand, variant?.sku].filter(Boolean).join(" · ")}</p>
-            {product.rating > 0 && <a className="product-rating-link" href="#product-reviews" aria-label={`Xem đánh giá, ${product.rating.toFixed(1)} trên 5 sao`}>
-              <span aria-hidden="true">★</span> {product.rating.toFixed(1)} {product.reviewCount ? `(${product.reviewCount})` : ""}
-            </a>}
-          </div>
 
           {product.variants.length > 0 ? (
             <>
               <fieldset className="product-option-group product-color-group" disabled={adding}>
-                <legend className="product-option-label">Màu sắc {activeColor && <strong>({activeColor})</strong>}</legend>
+                <legend className="product-option-label">
+                  Màu sắc: {activeColor && <strong>{activeColor}</strong>}
+                </legend>
                 <div className="product-color-options">
                   {colors.map((color) => {
                     const swatch = getColorSwatch(color);
@@ -283,14 +320,11 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
                 </div>
               </fieldset>
 
-              {/* Chọn Kích cỡ + Tư vấn size */}
+              {/* Chọn Kích cỡ + Bảng kích cỡ */}
               <div className="product-option-group">
-                <div className="size-label-row">
-                  <p className="product-option-label">
-                    Kích cỡ {variant ? <strong>({variant.size})</strong> : <span>(Chưa chọn)</span>}
-                  </p>
-                  <ProductSizeGuide id={product.id} name={product.name} activeSize={variant?.size} sizes={product.sizes} />
-                </div>
+                <p className="product-option-label">
+                  Kích cỡ: {variant ? <strong>{variant.size}</strong> : <span>Chưa chọn</span>}
+                </p>
 
                 <div className="product-size-options" role="group" aria-label="Chọn kích cỡ">
                   {sizesForColor.map((item) => (
@@ -313,19 +347,43 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
                       }}
                     >
                       {item.size}
-                      {item.stock_quantity <= 0 ? " (hết hàng)" : ""}
+                      {item.stock_quantity <= 0 ? " (hết)" : ""}
                     </button>
                   ))}
                 </div>
+
+                <div className="size-guide-right-row">
+                  <ProductSizeGuide id={product.id} name={product.name} activeSize={variant?.size} sizes={product.sizes} />
+                </div>
               </div>
 
-              <div className="detail-price-box">
-                <p className={`detail-price${isDiscounted ? " detail-price-sale" : ""}`}>
-                  {formatVnd(effectivePrice)}
-                  {isDiscounted && <> <del>{formatVnd(originalPrice)}</del></>}
-                </p>
-                {isDiscounted && discountPercent > 0 && (
-                  <span className="detail-discount-badge">-{discountPercent}%</span>
+              {/* Giá & Đánh giá sao cùng hàng (chuẩn bố cục UNIQLO) */}
+              <div className="detail-price-rating-row">
+                <div className="detail-price-stack">
+                  <p className={`detail-price${isDiscounted ? " detail-price-sale" : ""}`}>
+                    {formatVnd(effectivePrice)}
+                  </p>
+                  {isDiscounted && (
+                    <div className="detail-original-row">
+                      <del>{formatVnd(originalPrice)}</del>
+                      {discountPercent > 0 && (
+                        <span className="detail-discount-badge">-{discountPercent}%</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {product.rating > 0 && (
+                  <a
+                    className="product-rating-link"
+                    href="#product-reviews"
+                    aria-label={`Xem đánh giá, ${product.rating.toFixed(1)} trên 5 sao`}
+                  >
+                    <span className="product-rating-stars" aria-hidden="true">
+                      {"★".repeat(Math.round(product.rating))}{"☆".repeat(Math.max(0, 5 - Math.round(product.rating)))}
+                    </span>
+                    <strong>{product.rating.toFixed(1)}</strong>
+                    {product.reviewCount ? <span className="product-rating-count">({product.reviewCount})</span> : null}
+                  </a>
                 )}
               </div>
 
@@ -337,7 +395,7 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
                 }`}
               >
                 {!variant
-                  ? "Vui lòng chọn kích cỡ để kiểm tra tồn kho"
+                  ? "Vui lòng chọn kích cỡ để kiểm tra tình trạng"
                   : stock > 0
                     ? "Còn hàng"
                     : "Biến thể này đã hết hàng"}
@@ -392,28 +450,7 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
               Đã thêm vào giỏ hàng. <Link href="/cart">Xem giỏ hàng</Link>
             </p>
           )}
-
-          <div className="product-details-list">
-            <details open>
-              <summary>Mô tả & Chất liệu</summary>
-              <p>
-                {product.description || "Chưa có mô tả sản phẩm."}
-              </p>
-              {product.material && <p>Chất liệu: {product.material}</p>}
-              {product.careInstructions && <p>Bảo quản: {product.careInstructions}</p>}
-            </details>
-            <details>
-              <summary>Giao hàng / Đổi trả</summary>
-              <p>
-                Phí giao hàng được tính khi thanh toán. Xem{" "}
-                <Link href="/shipping">chính sách giao hàng</Link> và{" "}
-                <Link href="/returns">chính sách đổi trả</Link>.
-              </p>
-            </details>
-          </div>
         </section>
-
-        <ProductReviews productId={product.id} />
       </div>
 
       {/* 3. PHỐI ĐỒ: Gợi ý sản phẩm kết hợp (Mix & Match) */}

@@ -7,7 +7,7 @@ import type { AdminRequest, AdminPaginatedRequest } from "./ProductVariantsManag
 const views: Record<string, OrderListView & { icon: AdminIconName }> = {
   packing: {
     label: "Chờ bàn giao",
-    description: "Theo dõi đơn đang chuẩn bị hoặc chờ bàn giao cho đơn vị giao hàng.",
+    description: "Gồm đơn đã xác nhận và đơn đang chuẩn bị, đủ điều kiện bàn giao vận chuyển.",
     empty: "Không có đơn chờ bàn giao khớp bộ lọc.",
     queue: "packing",
     icon: "inventory",

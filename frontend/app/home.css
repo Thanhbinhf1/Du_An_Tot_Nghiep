@@ -129,7 +129,9 @@
 }
 .banner-controls { z-index: 3; }
 .editorial-image .banner-controls > button { border-color: transparent; }
+.home-collection-banners { display: grid; gap: 12px; margin-top: clamp(40px, 5vw, 72px); }
 .home-collection-banner { height: clamp(340px, 42vw, 560px); margin-top: clamp(40px, 5vw, 72px); }
+.home-collection-banners .home-collection-banner { margin-top: 0; }
 .home-collection { scroll-margin-top: 90px; }
 .home-collection .home-collection-content { padding-top: clamp(17px, 2.2vw, 28px); }
 @keyframes banner-appear { from { opacity: .5; } to { opacity: 1; } }
@@ -190,8 +192,9 @@
 .home-shopping .home-text-link { flex-shrink: 0; }
 .home-shopping .store-category-tiles {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 28px clamp(10px, 1.4vw, 24px);
+  grid-template-columns: repeat(auto-fit, minmax(120px, 172px));
+  justify-content: center;
+  gap: 28px clamp(12px, 2vw, 32px);
   padding-block: 6px;
 }
 .home-shopping .store-category-tile { padding-inline: 0; }

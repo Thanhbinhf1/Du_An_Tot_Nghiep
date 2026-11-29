@@ -12,7 +12,7 @@ export default function Footer() {
       <div className="footer-columns">
         <section>
           <Link href="/" className="footer-brand" aria-label={`Trang chủ ${STORE_NAME}`}>
-            <Image src={STORE_LOGO} alt="" width={80} height={80} />
+            <Image src={STORE_LOGO} alt="" width={46} height={46} />
             <strong aria-hidden="true">{STORE_NAME}</strong>
           </Link>
           <p className="footer-about-text">
@@ -61,7 +61,12 @@ export default function Footer() {
         </section>
       </div>
       <div className="footer-bottom">
-        <p className="footer-copy">© 2026 {STORE_NAME}</p>
+        <p className="footer-copy">© 2026 {STORE_NAME}. Bảo lưu mọi quyền.</p>
+        <div className="footer-bottom-links">
+          <Link href="/privacy">Bảo mật</Link>
+          <Link href="/terms">Điều khoản</Link>
+          <Link href="/contact">Liên hệ</Link>
+        </div>
       </div>
     </footer>
   );

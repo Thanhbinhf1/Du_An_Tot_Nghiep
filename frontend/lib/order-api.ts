@@ -87,7 +87,9 @@ export type OrderPaymentStatus = "pending" | "success" | "failed" | "refunded";
 export type OrderStatus =
   | "pending"
   | "processing"
-  | "shipping"
+  | "preparing"
+    | "delivered"
+    | "shipping"
   | "delivery_failed"
   | "returning"
   | "returned"
@@ -112,13 +114,23 @@ export interface BackendOrder {
   actions?: { cancel: boolean; pay: boolean };
   cancellation_reason?: string | null;
   refund?: { amount: number; at: string };
+  refunded_amount?: number;
+  prepared_at?: string;
+  shipped_at?: string;
+  delivered_at?: string;
+  paid_at?: string;
+  cancelled_at?: string;
+  completed_at?: string;
+  confirmed_at?: string;
   created_at?: string;
   createdAt?: string;
 }
 
 export const orderStatusText: Record<OrderStatus, string> = {
   pending: "Chờ xác nhận",
-  processing: "Đang chuẩn bị",
+  processing: "Đã xác nhận",
+  preparing: "Đang chuẩn bị",
+  delivered: "Đã giao",
   shipping: "Đang giao",
   delivery_failed: "Giao thất bại · chờ xử lý",
   returning: "Đang hoàn về shop",

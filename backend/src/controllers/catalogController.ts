@@ -75,9 +75,9 @@ export class CatalogController {
 
   static async getSizeChart(req: Request, res: Response, next: NextFunction) {
     try {
-      const { rows, source, product, category } = await sizeScope(req.query);
+      const { rows, source, product, category, gender, availableGenders } = await sizeScope(req.query);
       res.set("Cache-Control", "no-store").json({ status: "success", data: {
-        rows, source, name: product?.name ?? category?.name, categoryName: category?.name,
+        rows, source, name: product?.name ?? category?.name, categoryName: category?.name, gender, availableGenders,
       } });
     } catch (error) {
       next(error);
@@ -128,7 +128,8 @@ export class CatalogController {
       const images = new Map(thumbnails.map(({ _id, image }) => [String(_id), image]));
       const visible = visibleCategoryIds(categories);
       res.json({ status: "success", data: categories.filter((category) => visible.has(String(category._id))).map((category) => ({
-        ...category, audiences: [...(audiencesByCategory.get(String(category._id)) ?? [])],
+        ...category,
+        audiences: [...new Set([...(category.audiences ?? []), ...(audiencesByCategory.get(String(category._id)) ?? [])])],
         thumbnail: images.get(String(category._id)),
       })) });
     } catch (error) {

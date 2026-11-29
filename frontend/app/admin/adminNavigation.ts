@@ -22,7 +22,7 @@ export const adminSections = [
 ] as const;
 export type AdminSectionId = typeof adminSections[number]["id"];
 export const queueLabels = {
-  ready: "Chờ xác nhận đơn",
+  ready: "Chờ xác nhận đơn · đủ điều kiện",
   awaiting_payment: "Chờ thanh toán",
   packing: "Chờ bàn giao vận chuyển",
   delivery_issue: "Cần xử lý giao thất bại",

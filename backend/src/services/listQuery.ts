@@ -25,3 +25,15 @@ export function literalSearch(value: unknown) {
 export function paginationMetadata(page: number, limit: number, total: number) {
   return { page, limit, total, totalPages: Math.ceil(total / limit) };
 }
+
+const vietnameseLetters: Record<string, string> = {
+  a: "aàáảãạăằắẳẵặâầấẩẫậ", e: "eèéẻẽẹêềếểễệ", i: "iìíỉĩị",
+  o: "oòóỏõọôồốổỗộơờớởỡợ", u: "uùúủũụưừứửữự", y: "yỳýỷỹỵ", d: "dđ",
+};
+
+export function catalogSearchPattern(value: unknown) {
+  const literal = literalSearch(value);
+  const folded = literal.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d");
+  return Array.from(folded.replace(/\s+/g, " "), (c) => vietnameseLetters[c]
+    ? "[" + vietnameseLetters[c] + "]" : c === " " ? "\\s+" : c).join("");
+}

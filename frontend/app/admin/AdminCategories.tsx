@@ -5,9 +5,16 @@ import { useDemoAuth } from "@/lib/demo-auth";
 import type { AdminRequest } from "./ProductVariantsManager";
 import CatalogDialog from "./CatalogDialog";
 import "./admin-catalog.css";
-type Category = CatalogOption & { slug: string; image?: string; description?: string; __v?: number; direct_products: number; branch_products: number; children: number; effective_visible: boolean; updated_at?: string; reserved_navigation?: boolean };
+type Category = CatalogOption & { slug: string; image?: string; description?: string; audiences?: string[]; __v?: number; direct_products: number; branch_products: number; children: number; effective_visible: boolean; updated_at?: string; reserved_navigation?: boolean };
 type CategoryOperation = {key:string;body:string;path:string;method:string};
-const blank = () => ({ name: "", slug: "", parent_id: "", image: "", description: "", status: true });
+const AUDIENCE_OPTIONS = [
+  { value: "nam", label: "Nam" },
+  { value: "nu", label: "Nữ" },
+  { value: "tre-em", label: "Trẻ em" },
+  { value: "em-be", label: "Em bé" },
+] as const;
+const audienceLabel = (value: string) => AUDIENCE_OPTIONS.find((item) => item.value === value)?.label ?? value;
+const blank = () => ({ name: "", slug: "", parent_id: "", image: "", description: "", audiences: [] as string[], status: true });
 const parentId = (row: CatalogOption) => typeof row.parent_id === "object" ? row.parent_id?._id ?? "" : row.parent_id ?? "";
 export default function AdminCategories({ request }: { request: AdminRequest }) {
   const {account}=useDemoAuth(),storageKey=`fstyle-category-pending:${account}`;
@@ -19,7 +26,7 @@ export default function AdminCategories({ request }: { request: AdminRequest }) 
   const gate=useRef(false),operation=useRef<{key:string;body:string}|null>(null);
   useEffect(()=>{const timer=setTimeout(()=>{try{const stored=sessionStorage.getItem(storageKey);setPending(stored?JSON.parse(stored):null);}catch{/* Recovery stays available in memory. */}},0);return()=>clearTimeout(timer);},[storageKey]);
   useEffect(()=>{const controller=new AbortController();request<Category[]>('/categories/admin',{signal:controller.signal}).then(data=>{if(!controller.signal.aborted){setRows(data);setLoading(false);}}).catch(cause=>{if(!controller.signal.aborted){setError(cause.message);setLoading(false);}});return()=>controller.abort();},[request,revision]);
-  function start(row?:Category){if(pending)return;setEditing(row??null);setForm(row?{name:row.name,slug:row.slug,parent_id:parentId(row),image:row.image??'',description:row.description??'',status:row.status!==false}:blank());setManual(!!row);setIssues({});operation.current=null;}
+  function start(row?:Category){if(pending)return;setEditing(row??null);setForm(row?{name:row.name,slug:row.slug,parent_id:parentId(row),image:row.image??'',description:row.description??'',audiences:row.audiences??[],status:row.status!==false}:blank());setManual(!!row);setIssues({});operation.current=null;}
   function mutate(patch:Partial<ReturnType<typeof blank>>){if(form){setForm({...form,...patch});operation.current=null;}}
   async function uploadImage(file: File) {
     if (gate.current || pending || !form) return;
@@ -66,14 +73,48 @@ export default function AdminCategories({ request }: { request: AdminRequest }) 
     {error&&<p className="catalog-notice" role="alert">{error} <button onClick={()=>setRevision(n=>n+1)}>Tải lại</button></p>}{success&&<p role="status" className="catalog-success">{success}</p>}
     <p>Ẩn danh mục sẽ ẩn cả nhánh khỏi menu và trang danh mục. Trạng thái bán của từng sản phẩm được giữ; muốn dừng bán cần ẩn sản phẩm.</p>
     <div className="catalog-filters"><label>Tìm danh mục<input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Tên hoặc slug"/></label><label>Hiển thị<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1);}}><option value="">Tất cả trạng thái</option><option value="visible">Hiển thị trên cửa hàng</option><option value="hidden">Không hiển thị</option></select></label></div>
-    <div className="catalog-table-wrap" aria-busy={loading}><table><thead><tr><th>Cây danh mục</th><th>Trực tiếp / cả nhánh</th><th>Hiển thị</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{filtered.slice((current-1)*20,current*20).map(({row,depth})=><tr key={row._id}><td><div style={{paddingLeft:Math.min(depth,5)*18}}>{row.image&&<img className="catalog-thumb" src={resolveProductImage(row.image)} alt=""/>}<strong>{depth?'↳ ':''}{row.name}</strong><small>/{row.slug}</small></div></td><td>{row.direct_products} / {row.branch_products}<small>{row.children} danh mục con</small></td><td><span className={`catalog-status ${row.effective_visible?'':'muted'}`}>{row.effective_visible?'Hiển thị':row.status===false?'Đã ẩn':'Ẩn theo danh mục cha'}</span></td><td>{row.updated_at?new Date(row.updated_at).toLocaleDateString('vi-VN'):'—'}</td><td><div className="catalog-actions"><button disabled={busy} onClick={()=>start(row)} aria-label={`Sửa danh mục ${row.name}`}>Sửa / ẩn</button></div></td></tr>)}</tbody></table>{!filtered.length&&<p className="catalog-empty">{loading?'Đang tải...':'Không có danh mục phù hợp.'}</p>}</div>
+    <div className="catalog-table-wrap" aria-busy={loading}><table><thead><tr><th>Cây danh mục</th><th>Menu đối tượng</th><th>Trực tiếp / cả nhánh</th><th>Hiển thị</th><th>Cập nhật</th><th>Thao tác</th></tr></thead><tbody>{filtered.slice((current-1)*20,current*20).map(({row,depth})=><tr key={row._id}><td><div style={{paddingLeft:Math.min(depth,5)*18}}>{row.image&&<img className="catalog-thumb" src={resolveProductImage(row.image)} alt=""/>}<strong>{depth?'↳ ':''}{row.name}</strong><small>/{row.slug}</small></div></td><td>{row.audiences?.length ? <div style={{display:'flex',flexWrap:'wrap',gap:4}}>{row.audiences.map(a=><span key={a} className="catalog-status" style={{padding:'2px 8px',fontSize:11.5}}>{audienceLabel(a)}</span>)}</div> : <span style={{color:'#94a3b8',fontSize:12}}>Theo sản phẩm</span>}</td><td>{row.direct_products} / {row.branch_products}<small>{row.children} danh mục con</small></td><td><span className={`catalog-status ${row.effective_visible?'':'muted'}`}>{row.effective_visible?'Hiển thị':row.status===false?'Đã ẩn':'Ẩn theo danh mục cha'}</span></td><td>{row.updated_at?new Date(row.updated_at).toLocaleDateString('vi-VN'):'—'}</td><td><div className="catalog-actions"><button disabled={busy} onClick={()=>start(row)} aria-label={`Sửa danh mục ${row.name}`}>Sửa / ẩn</button></div></td></tr>)}</tbody></table>{!filtered.length&&<p className="catalog-empty">{loading?'Đang tải...':'Không có danh mục phù hợp.'}</p>}</div>
     <div className="catalog-page"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Trang trước</button><span>Trang {current}/{pages} · {filtered.length} danh mục</span><button disabled={current>=pages} onClick={()=>setPage(current+1)}>Trang sau</button></div>
     {form&&<CatalogDialog title={editing?'Sửa danh mục':'Thêm danh mục'} close={()=>{if(!busy&&!pending&&!uploading)setDiscard(true);}}><form onSubmit={save}>
       {pending&&<button type="button" disabled={busy} onClick={()=>void commit(pending)}>Gửi lại cùng yêu cầu</button>}<fieldset disabled={busy||!!pending||uploading} style={{border:0,padding:0,display:'grid',gap:14}}>
       {error&&<p role="alert" className="catalog-error">{error}</p>}<label>Tên danh mục<input aria-label="Tên danh mục" required maxLength={120} value={form.name} aria-invalid={!!issues.name} onChange={e=>mutate({name:e.target.value,...(!manual?{slug:slugify(e.target.value)}:{})})}/>{issues.name&&<span className="catalog-error">{issues.name}</span>}</label>
       <label>Slug<input aria-label="Slug" required maxLength={150} readOnly={editing?.reserved_navigation} value={form.slug} aria-invalid={!!issues.slug} onChange={e=>{setManual(true);mutate({slug:e.target.value});}}/>{issues.slug&&<span className="catalog-error">{issues.slug}</span>}</label>
       {editing&&form.slug!==editing.slug&&<p className="catalog-notice">Đổi slug sẽ chuyển liên kết danh mục cũ sang địa chỉ mới. Đường dẫn sản phẩm theo ID không đổi.</p>}
-      <label>Danh mục cha<select aria-label="Danh mục cha" value={form.parent_id} onChange={e=>mutate({parent_id:e.target.value})}><option value="">Danh mục gốc</option>{rows.filter(row=>!forbidden.has(row._id)).map(row=><option key={row._id} value={row._id} disabled={!row.effective_visible&&row._id!==form.parent_id}>{row.name}{!row.effective_visible?' (đã ẩn)':''}</option>)}</select>{issues.parent_id&&<span className="catalog-error">{issues.parent_id}</span>}</label>
+      <label>Danh mục cha<select aria-label="Danh mục cha" value={form.parent_id} onChange={e=>mutate({parent_id:e.target.value})}><option value="">Danh mục gốc</option>{rows.filter(row=>!forbidden.has(row._id)&&(row.effective_visible||row._id===form.parent_id)).map(row=><option key={row._id} value={row._id} disabled={!row.effective_visible&&row._id!==form.parent_id}>{row.name}{!row.effective_visible?' (đã ẩn)':''}</option>)}</select>{issues.parent_id&&<span className="catalog-error">{issues.parent_id}</span>}</label>
+      <div style={{display:'grid',gap:6}}>
+        <span style={{fontSize:13,fontWeight:600,color:'#374151'}}>Hiển thị ở menu đối tượng (Nam / Nữ / Trẻ em / Em bé)</span>
+        <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+          {AUDIENCE_OPTIONS.map(({ value, label }) => {
+            const active = form.audiences.includes(value);
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => mutate({
+                  audiences: active
+                    ? form.audiences.filter((item) => item !== value)
+                    : [...form.audiences, value],
+                })}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: 999,
+                  border: active ? '1.5px solid #0f6b4b' : '1px solid #d1d5db',
+                  background: active ? '#0f6b4b' : '#ffffff',
+                  color: active ? '#ffffff' : '#374151',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {active ? `✓ ${label}` : label}
+              </button>
+            );
+          })}
+        </div>
+        <small style={{color:'#6b7280',fontSize:12}}>Chọn 1 hoặc nhiều đối tượng để danh mục xuất hiện ngay trong menu tương ứng (VD: chọn Nam cho Áo khoác nam, chọn cả Nam &amp; Nữ cho Quần).</small>
+        {issues.audiences&&<span className="catalog-error">{issues.audiences}</span>}
+      </div>
       <label>Đường dẫn ảnh đại diện<input value={form.image} aria-invalid={!!issues.image} aria-describedby={issues.image ? "category-image-error" : undefined} onChange={e=>mutate({image:e.target.value})}/></label>
       <label>Tải ảnh đại diện<input type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={issues.image ? "category-image-error" : undefined} onChange={event => {
         const file = event.target.files?.[0];

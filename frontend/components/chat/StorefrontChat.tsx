@@ -186,6 +186,9 @@ function ChatPane({ token }: { token: string }) {
     setNotice(undefined);
     setFailed(undefined);
     setValue("");
+    setAi(undefined);
+    setScrollTarget(undefined);
+    if (messages.current) messages.current.scrollTop = 0;
     input.current?.focus();
   }
 
@@ -199,6 +202,7 @@ function ChatPane({ token }: { token: string }) {
 
   async function submit(request: Pending, retry = false) {
     if (inFlight.current) return;
+    const previousContext = context.current;
     const controller = new AbortController();
     inFlight.current = controller;
     latestAnswer.current = null;
@@ -219,7 +223,7 @@ function ChatPane({ token }: { token: string }) {
       context.current = response.context;
       setAi(response.aiStatus);
       const id = ++sequence.current;
-      latestAnswer.current = { id, previousContext: request.context };
+      latestAnswer.current = { id, previousContext };
       setCanHideAnswer(true);
       setEntries((previous) => [...previous.slice(-23), { id, side: "assistant", response }]);
       setScrollTarget(id);
@@ -234,17 +238,17 @@ function ChatPane({ token }: { token: string }) {
     }
   }
 
-  function send(text: string, display = text) {
+  function send(text: string, display = text, sourceContext = context.current) {
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > 500) return;
     const color = readChatProductColor(productId)?.trim().slice(0, 32);
-    void submit({ text: trimmed, display, context: context.current, page: { productId, color, orderId } });
+    void submit({ text: trimmed, display, context: sourceContext, page: { productId, color, orderId } });
   }
 
-  function startGoal(goal: string) {
+  function startGoal(goal: string, sourceContext?: ChatResponse["context"]) {
     if (inFlight.current) return;
     const hint = prompts[goal];
-    if (!hint) { send(goal); return; }
+    if (!hint) { send(goal, goal, sourceContext); return; }
     setFailed(undefined);
     setNotice(undefined);
     setPrompt(hint);
@@ -348,6 +352,7 @@ function ChatPane({ token }: { token: string }) {
                       key={goal.id}
                       type="button"
                       className="vsc-chat-goal-card"
+                      aria-label={goal.label}
                       disabled={pending}
                       onClick={() => startGoal(goal.id)}
                     >
@@ -385,7 +390,7 @@ function ChatPane({ token }: { token: string }) {
                             item={card}
                             onNavigate={close}
                             showSelect={all.filter((item) => item.kind === "order").length > 1}
-                            onSelect={(id) => send(`Tra đơn #${id}`, `Tra đơn #${card.code}`)}
+                            onSelect={(id) => send(`Tra đơn #${id}`, `Tra đơn #${card.code}`, entry.response.context)}
                           />
                         ))}
                       </div>
@@ -399,7 +404,7 @@ function ChatPane({ token }: { token: string }) {
                           </Link>
                         ))}
                         {entry.response.suggestions.map((suggestion) => (
-                          <button key={suggestion} type="button" disabled={pending} onClick={() => startGoal(suggestion)}>
+                          <button key={suggestion} type="button" disabled={pending} onClick={() => startGoal(suggestion, entry.response.context)}>
                             {suggestion}
                           </button>
                         ))}
@@ -457,6 +462,7 @@ function ChatPane({ token }: { token: string }) {
                   <button
                     type="button"
                     className={pending ? "vsc-chat-stop" : "vsc-chat-hide"}
+                    aria-label={pending ? "Dừng trả lời" : "Ẩn kết quả"}
                     onClick={stopOrHideAnswer}
                   >
                     {pending ? "■ Dừng trả lời" : "Ẩn kết quả vừa rồi"}

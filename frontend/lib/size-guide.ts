@@ -9,7 +9,15 @@ export const measurements = {
 } as const;
 
 export const garmentMeasurements = {
-  length: "Dài trang phục", shoulder: "Rộng vai", width: "Rộng thân", waist: "Rộng eo", hip: "Rộng hông", inseam: "Dài ống trong",
+  waist: "Rộng eo (đo êm)",
+  hip: "Rộng hông",
+  thigh: "Bắp đùi",
+  rise: "Chiều dài đáy quần",
+  inseam: "Dài ống trong",
+  length: "Dài trang phục",
+  shoulder: "Rộng vai",
+  width: "Rộng thân",
+  sleeve: "Dài tay",
 } as const;
 
 export const fits = {
@@ -18,25 +26,41 @@ export const fits = {
   Oversize: { name: "Relaxed Fit", label: "Rộng thoải mái" },
 } as const;
 
+export const sizeGenders = ["", "Nam", "Nữ", "Trẻ em", "Em bé", "Unisex"] as const;
+export type SizeGender = typeof sizeGenders[number];
+
+export function sizeGenderLabel(gender?: string) {
+  return gender ? gender : "Dùng chung";
+}
+
 export type Measurement = keyof typeof measurements;
 export type GarmentMeasurement = keyof typeof garmentMeasurements;
 export type Fit = keyof typeof fits;
 export type SizeRow = Partial<Record<`min_${Measurement}` | `max_${Measurement}`, number>> & {
   size: string;
   fit_type: Fit;
+  gender?: SizeGender;
   garment?: Partial<Record<GarmentMeasurement, number>>;
 };
 export type Chart = {
   name?: string;
   categoryName?: string;
+  gender?: SizeGender;
+  availableGenders?: SizeGender[];
   source: "product" | "category" | "unavailable";
   rows: SizeRow[];
 };
 export type SizeResult = Chart & { sizes: string[]; match?: SizeRow; productIds: string[] };
-export type SizeScope = { categoryId?: string; productId?: string };
+export type SizeScope = { categoryId?: string; productId?: string; gender?: SizeGender };
 
-export function scopeQuery({ categoryId, productId }: SizeScope) {
-  return new URLSearchParams(productId ? { productId } : categoryId ? { categoryId } : {});
+export function scopeQuery({ categoryId, productId, gender }: SizeScope) {
+  if (productId) return new URLSearchParams({ productId });
+  if (categoryId) {
+    const params: Record<string, string> = { categoryId };
+    if (gender) params.gender = gender;
+    return new URLSearchParams(params);
+  }
+  return new URLSearchParams();
 }
 
 export function sizeGuideHref(scope: SizeScope) {

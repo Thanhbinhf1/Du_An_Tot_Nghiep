@@ -164,10 +164,10 @@ test("CHAT-003 giao diện, giỏ chống bấm lặp, mất mạng, đăng xu�
   await expect(dialog.getByText(/mình gợi ý size M/i)).toBeVisible();
   await expect(dialog.getByText(/màu trắng size M hiện chưa có biến thể/i)).toBeVisible();
   await send("Tìm áo thun trắng size L dưới 300k");
-  const card = dialog.locator(".vsc-chat-product").filter({ hasText: fixture.productName }).filter({ has: page.getByLabel("Chọn size và màu") });
+  const card = dialog.locator(".vsc-chat-product").filter({ hasText: fixture.productName }).filter({ has: page.getByLabel("Chọn size & màu") });
   const add = card.getByRole("button", { name: "Thêm vào giỏ" });
   await expect(add).toBeDisabled();
-  await card.getByLabel("Chọn size và màu").selectOption(String(fixture.white));
+  await card.getByLabel("Chọn size & màu").selectOption(String(fixture.white));
   await add.evaluate((button) => { button.click(); button.click(); });
   await expect(card.getByText("Đã thêm 1 sản phẩm vào giỏ.")).toBeVisible();
   expect((await api("/cart", { token: access })).body.data.total_quantity).toBe(1);
@@ -227,7 +227,7 @@ test("CHAT-004 lời chào và phản hồi cũ không ghi đè lượt kế ti�
   const launcher = page.getByRole("button", { name: "Trợ lý VSC_BAPD" });
   await launcher.click();
   const dialog = page.getByRole("dialog", { name: "Trợ lý VSC_BAPD" });
-  const greeting = dialog.getByText("Xin chào! Mình là trợ lý VSC_BAPD. Hôm nay bạn muốn mình giúp gì?");
+  const greeting = dialog.getByText("Xin chào! Mình là trợ lý VSC_BAPD.", { exact: true });
   const input = dialog.getByRole("textbox");
   const stop = dialog.getByRole("button", { name: "Dừng trả lời" });
   const send = dialog.getByRole("button", { name: "Gửi tin nhắn" });
@@ -240,7 +240,7 @@ test("CHAT-004 lời chào và phản hồi cũ không ghi đè lượt kế ti�
   await expect(dialog.getByText(/Chào bạn! Bạn có thể thử lượt tìm/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Tìm quần jean đen size L dưới 500k" })).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Liên hệ VSC_BAPD" })).toHaveCount(0);
-  await expect(greeting).toHaveCount(1);
+  await expect(greeting).toHaveCount(0);
   const showScrollbar = await input.evaluate((node) => node.scrollHeight > node.clientHeight);
   expect(showScrollbar).toBe(false);
 

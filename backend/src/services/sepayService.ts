@@ -80,7 +80,7 @@ async function confirmSePayTransfer(transfer: SePayTransfer) {
       const order = await Order.findById(payment.order_id).session(session);
       if (!order || order.payment_method !== "SePay" || order.final_amount !== transfer.amount) return false;
       if (payment.status === "success") {
-        return payment.transaction_id === transfer.reference || payment.sepay_event_id === transfer.eventId;
+        return payment.transaction_id === transfer.reference || (!!transfer.eventId && payment.sepay_event_id === transfer.eventId);
       }
       const waiting = order.order_status === "pending" && order.payment_status === "pending" && payment.status === "pending";
       const late = order.order_status === "cancelled" && order.payment_status === "failed" && payment.status === "failed";
@@ -88,13 +88,14 @@ async function confirmSePayTransfer(transfer: SePayTransfer) {
 
       // API v2 dùng UUID, webhook dùng ID số. Mã tham chiếu ngân hàng nối hai luồng này.
       const transactionId = transfer.reference || `SEPAY-${transfer.eventId}`;
+      const receivedAt = new Date();
       const updated = await Payment.updateOne({
         _id: payment._id, status: payment.status,
       }, {
         $set: {
           status: "success",
           transaction_id: transactionId,
-          paid_at: new Date(),
+          paid_at: receivedAt,
           ...(transfer.eventId ? { sepay_event_id: transfer.eventId } : {}),
         },
       }, { session });
@@ -102,7 +103,7 @@ async function confirmSePayTransfer(transfer: SePayTransfer) {
       const updatedOrder = await Order.updateOne({
         _id: order._id, order_status: order.order_status, payment_status: order.payment_status,
       }, {
-        $set: { payment_status: "success", transaction_id: transactionId },
+        $set: { payment_status: "success", paid_at: receivedAt, transaction_id: transactionId },
       }, { session });
       if (updatedOrder.matchedCount !== 1) throw new Error("Trạng thái đơn hàng đã thay đổi.");
       await OrderStatusHistory.create([{

@@ -339,5 +339,5 @@ test("CQA-RETURN checks role, return rollback and exact refund without a second 
   expect(refunded.movements).toEqual(accepted.movements);
   await evidence("return-receipt", "orderreturns", { order_id: oid(id) });
   await signIn(page); await page.goto(`/orders/${id}`);
-  await expect(page.getByText("Số tiền đã hoàn", { exact: false })).toBeVisible();
+  await expect(page.getByText("Tổng tiền đã hoàn", { exact: false })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { orderDateFilter } from "../services/orderDates.js";
 import { lockCategoryTree } from "../services/catalogMutation.js";
 import { assertCategoryReference } from "../services/categoryPolicy.js";
 import type { Request, Response, NextFunction } from "express";
@@ -17,8 +18,8 @@ import Payment from "../models/paymentModel.js";
 import ProductComment from "../models/productCommentModel.js";
 import Outfit from "../models/outfitModel.js";
 import OutfitDetail from "../models/outfitDetailModel.js";
-import SizeRecommendation, { ProductSizeChart, bodyFields } from "../models/sizeRecommendationModel.js";
-import { readChartRow } from "../services/sizeGuide.js";
+import SizeRecommendation, { ProductSizeChart, bodyFields, ensureSizeRecommendationIndexes } from "../models/sizeRecommendationModel.js";
+import { readChartRow, readSizeGender } from "../services/sizeGuide.js";
 import { isImageUrl } from "../services/catalogValidation.js";
 import Setting from "../models/settingModel.js";
 import { AppError } from "../middlewares/AppError.js";
@@ -32,7 +33,7 @@ import { restoreOrderStock } from "../services/orderStock.js";
 import { literalSearch, paginationMetadata, readPagination } from "../services/listQuery.js";
 import { deliveredSales, stockAdvice } from "../services/adminAnalytics.js";
 import { reviewWords, moderatedReview } from "../services/reviewModeration.js";
-import { orderQueueFilter } from "../services/adminOrderQueues.js";
+import { attachConfirmationTimes, orderQueueFilter, queuePriority } from "../services/adminOrderQueues.js";
 
 function requiredText(value: unknown, label: string) {
   if (typeof value !== "string" || !value.trim()) {
@@ -150,7 +151,7 @@ export class AdminController {
         OrderDetail.aggregate<{ _id: mongoose.Types.ObjectId; amount: number }>([
           { $match: { product_variant_id: { $in: ids } } },
           { $lookup: { from: Order.collection.name, localField: "order_id", foreignField: "_id", as: "order" } },
-          { $match: { "order.order_status": { $in: ["pending", "processing"] } } },
+          { $match: { "order.order_status": { $in: ["pending", "processing", "preparing"] } } },
           { $group: { _id: "$product_variant_id", amount: { $sum: "$quantity" } } },
         ]),
         ProductImage.find({ product_id: { $in: productIds } }).sort({ is_primary: -1, display_order: 1, _id: 1 }).select("product_id image_url").lean(),
@@ -240,7 +241,7 @@ export class AdminController {
       }
 
       const [payments, total, totals] = await Promise.all([Payment.find(filter)
-        .populate("order_id", "receiver_name receiver_phone final_amount order_status payment_status refund payment_method created_at")
+        .populate("order_id", "receiver_name receiver_phone final_amount order_status payment_status refund refunded_amount payment_method created_at")
         .sort({ created_at: -1, _id: -1 })
         .skip(skip).limit(limit)
         .lean(), Payment.countDocuments(filter),
@@ -251,7 +252,7 @@ export class AdminController {
           { $group: {
             _id: null,
             collected: { $sum: { $cond: [{ $eq: ["$status", "success"] }, "$order.final_amount", 0] } },
-            refunded: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "success"] }, { $eq: ["$order.payment_status", "refunded"] }] }, "$order.refund.amount", 0] } },
+            refunded: { $sum: { $cond: [{ $eq: ["$status", "success"] }, { $ifNull: ["$order.refunded_amount", "$order.refund.amount", 0] }, 0] } },
             pending: { $sum: { $cond: [{ $and: [{ $eq: ["$status", "pending"] }, { $eq: ["$order.order_status", "pending"] }] }, 1, 0] } },
           } },
           { $project: { _id: 0 } },
@@ -393,7 +394,7 @@ export class AdminController {
   static async getSizeRecommendations(_req: Request, res: Response, next: NextFunction) {
     try {
       const [categories, products] = await Promise.all([
-        SizeRecommendation.find().populate("category_id", "name slug").sort({ size: 1 }).lean(),
+        SizeRecommendation.find().populate("category_id", "name slug").sort({ category_id: 1, gender: 1, size: 1 }).lean(),
         ProductSizeChart.find().populate("product_id", "name slug").sort({ size: 1 }).lean(),
       ]);
       res.json({ status: "success", data: [...categories, ...products.map((row) => ({ ...row, scope: "product" }))] });
@@ -414,6 +415,8 @@ export class AdminController {
         throw new AppError(`${label} không tồn tại.`, 404);
       }
       const row = readChartRow(req.body);
+      const gender = isProduct ? "" : readSizeGender(req.body.gender);
+      if (!isProduct) await ensureSizeRecommendationIndexes();
       const optional = [...bodyFields.flatMap((field) => [`min_${field}`, `max_${field}`] as const), "garment"] as const;
       const unset = Object.fromEntries(optional.filter((key) => row[key] === undefined).map((key) => [key, 1]));
       const record = isProduct
@@ -421,8 +424,8 @@ export class AdminController {
           ? await ProductSizeChart.findByIdAndUpdate(id, { $set: { ...row, product_id: targetId }, $unset: unset }, { new: true, runValidators: true })
           : await ProductSizeChart.create({ ...row, product_id: targetId })
         : id
-          ? await SizeRecommendation.findByIdAndUpdate(id, { $set: { ...row, category_id: targetId }, $unset: unset }, { new: true, runValidators: true })
-          : await SizeRecommendation.create({ ...row, category_id: targetId });
+          ? await SizeRecommendation.findByIdAndUpdate(id, { $set: { ...row, category_id: targetId, gender }, $unset: unset }, { new: true, runValidators: true })
+          : await SizeRecommendation.create({ ...row, category_id: targetId, gender });
 
       if (!record) throw new AppError("Không tìm thấy cấu hình size.", 404);
 
@@ -457,7 +460,7 @@ export class AdminController {
       const result = await mongoose.connection.transaction(async (session) => {
         const order = await Order.findById(id).session(session);
         if (!order) throw new AppError("Không tìm thấy đơn hàng.", 404);
-        if (!["pending", "processing"].includes(order.order_status)) {
+        if (!["pending", "processing", "preparing"].includes(order.order_status)) {
           throw new AppError(`Không thể hủy đơn hàng đang ở trạng thái ${order.order_status}.`, 409);
         }
         if (order.payment_status === "success") {
@@ -482,6 +485,7 @@ export class AdminController {
         await restoreOrderStock(items, session);
 
         order.order_status = "cancelled";
+        order.cancelled_at = new Date();
         await order.save({ session });
         await restoreCouponUse(order.coupon_id, session);
 
@@ -583,14 +587,7 @@ export class AdminController {
         if (req.query.shipping !== "Standard" && req.query.shipping !== "Express") throw new AppError("Phương thức giao hàng không hợp lệ.", 400);
         baseFilter.shipping_method = req.query.shipping;
       }
-      if (req.query.period !== undefined) {
-        if (req.query.period !== "1" && req.query.period !== "7" && req.query.period !== "30") throw new AppError("Khoảng thời gian không hợp lệ.", 400);
-        const now = new Date();
-        const offset = 7 * 3600_000;
-        const local = new Date(now.getTime() + offset);
-        const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - Number(req.query.period) + 1) - offset;
-        baseFilter.created_at = { $gte: new Date(start), $lte: now };
-      }
+      Object.assign(baseFilter, orderDateFilter(req.query));
       if (search) {
         const users = await User.find({ email: { $regex: search, $options: "i" } }).select("_id").lean();
         baseFilter.$or = [
@@ -604,14 +601,18 @@ export class AdminController {
       if (Object.keys(queue).length) baseFilter.$and = [queue];
       const filter = { ...baseFilter };
       if (req.query.status !== undefined && req.query.status !== "") {
-        if (typeof req.query.status !== "string" || !["pending", "processing", "shipping", "delivery_failed", "returning", "returned", "completed", "cancelled"].includes(req.query.status)) {
+        if (typeof req.query.status !== "string" || !["pending", "processing", "preparing", "shipping", "delivered", "delivery_failed", "returning", "returned", "completed", "cancelled"].includes(req.query.status)) {
           throw new AppError("Trạng thái đơn hàng không hợp lệ.", 400);
         }
         filter.order_status = req.query.status;
       }
-      const [orders, total, grouped] = await Promise.all([Order.find(filter)
-        .populate("user_id", "name email phone")
-        .sort(Object.keys(queue).length ? { created_at: 1, _id: 1 } : { created_at: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      const prioritize = ["pending", "processing", "preparing"].includes(String(filter.order_status)) ||
+        req.query.queue === "ready" || req.query.queue === "packing";
+      const orderPage = prioritize ? Order.aggregate([
+        { $match: filter }, { $set: { queue_rank: queuePriority } },
+        { $sort: { queue_rank: 1, created_at: 1, _id: 1 } }, { $skip: skip }, { $limit: limit },
+      ]) : Order.find(filter).sort(Object.keys(queue).length ? { created_at: 1, _id: 1 } : { created_at: -1, _id: -1 }).skip(skip).limit(limit).lean();
+      const [orders, total, grouped] = await Promise.all([orderPage,
         Order.countDocuments(filter),
         Order.aggregate<{ _id: string; count: number }>([
           { $match: baseFilter }, { $group: { _id: "$order_status", count: { $sum: 1 } } },
@@ -619,6 +620,8 @@ export class AdminController {
       ]);
       const statusCounts: Record<string, number> = { all: grouped.reduce((sum, group) => sum + group.count, 0) };
       for (const group of grouped) statusCounts[group._id] = group.count;
+      await attachConfirmationTimes(orders);
+      await Order.populate(orders, { path: "user_id", select: "name email phone" });
       const orderIds = orders.map((order) => order._id);
       const details = await OrderDetail.find({ order_id: { $in: orderIds } })
         .select("order_id product_id product_variant_id product_name sku size color quantity price_at_buy")

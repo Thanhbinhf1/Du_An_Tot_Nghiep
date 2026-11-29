@@ -21,6 +21,8 @@ export interface IOrder extends Document {
   order_status:
     | "pending"
     | "processing"
+    | "preparing"
+    | "delivered"
     | "shipping"
     | "delivery_failed"
     | "returning"
@@ -28,6 +30,14 @@ export interface IOrder extends Document {
     | "completed"
     | "cancelled";
   transaction_id?: string;
+  prepared_at?: Date;
+  shipped_at?: Date;
+  delivered_at?: Date;
+  paid_at?: Date;
+  cancelled_at?: Date;
+  confirmed_at?: Date;
+  aftersale_revision?: number;
+  refunded_amount?: number;
   completed_at?: Date;
   delivery_incidents: Array<{ reason: string; note: string; at: Date; by: Types.ObjectId }>;
   refund?: { amount: number; reference: string; dedup_reference?: string; note: string; at: Date; by: Types.ObjectId };
@@ -73,9 +83,17 @@ const orderSchema = new Schema<IOrder>(
     },
     order_status: {
       type: String,
-      enum: ["pending", "processing", "shipping", "delivery_failed", "returning", "returned", "completed", "cancelled"],
+      enum: ["pending", "processing", "preparing", "shipping", "delivered", "delivery_failed", "returning", "returned", "completed", "cancelled"],
       default: "pending",
     },
+    prepared_at: Date,
+    shipped_at: Date,
+    delivered_at: Date,
+    paid_at: Date,
+    cancelled_at: Date,
+    confirmed_at: Date,
+    aftersale_revision: Number,
+    refunded_amount: { type: Number, min: 0 },
     completed_at: Date,
     delivery_incidents: { type: [{
       _id: false,

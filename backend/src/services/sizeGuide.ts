@@ -1,4 +1,4 @@
-import { bodyFields, fitTypes, garmentFields, type BodyField, type FitType, type SizeChartRow } from "../models/sizeRecommendationModel.js";
+import { bodyFields, fitTypes, garmentFields, sizeGenders, type BodyField, type FitType, type SizeChartRow, type SizeGender } from "../models/sizeRecommendationModel.js";
 import { AppError } from "../middlewares/AppError.js";
 
 export const bodyLimits: Record<BodyField, readonly [number, number]> = {
@@ -18,6 +18,13 @@ function decimal(value: unknown) {
 export function readFit(input: unknown): FitType {
   if (fitTypes.some((fit) => fit === input)) return input as FitType;
   throw new AppError("Vui lòng chọn phom dáng hợp lệ.", 400);
+}
+
+export function readSizeGender(input: unknown): SizeGender {
+  if (input == null || input === "") return "";
+  const normalized = typeof input === "string" ? input.trim() : "";
+  if (sizeGenders.some((gender) => gender === normalized)) return normalized as SizeGender;
+  throw new AppError("Vui lòng chọn đối tượng áp dụng hợp lệ.", 400);
 }
 
 export function readMeasurements(input: Record<string, unknown>, fromQuery: boolean): Measurements {

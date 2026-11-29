@@ -1,5 +1,6 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
 import { useCallback, useEffect, useState } from "react";
 import type { AdminPaginatedRequest } from "./ProductVariantsManager";
 import { navigate } from "./adminNavigation";
@@ -17,6 +18,7 @@ type PaymentRecord = {
     final_amount: number;
     order_status: string;
     payment_status?: string;
+    refunded_amount?: number;
     refund?: { amount: number; reference: string };
     payment_method: string;
     created_at: string;
@@ -151,7 +153,7 @@ export default function AdminPayments({ paginatedRequest }: { paginatedRequest: 
                     <td>
                       <code>{p._id.slice(-8).toUpperCase()}</code>
                       <br />
-                      <small>{new Date(p.created_at).toLocaleString("vi-VN")}</small>
+                      <small>{formatOrderDate(p.created_at)}</small>
                     </td>
                     <td>
                       {p.order_id ? (
@@ -190,11 +192,11 @@ export default function AdminPayments({ paginatedRequest }: { paginatedRequest: 
                       >
                         {p.status === "success" ? "Thành công" : p.status === "pending" ? "Đang chờ" : "Thất bại"}
                       </span>
-                      {p.order_id?.payment_status === "refunded" && <p>Đơn đã hoàn tiền: {formatPrice(p.order_id.refund?.amount ?? 0)}<br/><small>Mã hoàn: {p.order_id.refund?.reference}</small></p>}
+                      {(p.order_id?.refunded_amount || p.order_id?.payment_status === "refunded") && <p>Đơn đã hoàn tiền: {formatPrice(p.order_id.refunded_amount ?? p.order_id.refund?.amount ?? 0)}<br/><small>Mã hoàn: {p.order_id.refund?.reference}</small></p>}
                     </td>
                     <td>
                       {p.paid_at ? (
-                        <small>{new Date(p.paid_at).toLocaleString("vi-VN")}</small>
+                        <small>{formatOrderDate(p.paid_at)}</small>
                       ) : (
                         <span className="admin-muted">—</span>
                       )}

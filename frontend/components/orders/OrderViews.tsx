@@ -1,5 +1,6 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -33,9 +34,14 @@ type ApiOrder = {
 
 const orderStatusLabels: Record<string, DemoOrder["status"]> = {
   pending: "Chờ xác nhận",
-  processing: "Đang xử lý",
+  processing: "Đã xác nhận",
+  preparing: "Đang chuẩn bị",
+  delivered: "Đã giao",
+  delivery_failed: "Giao thất bại",
+  returning: "Đang hoàn về",
+  returned: "Đã kiểm hàng hoàn",
   shipping: "Đang giao",
-  completed: "Đã giao",
+  completed: "Hoàn thành",
   cancelled: "Đã hủy",
 };
 
@@ -110,7 +116,7 @@ function useAccountOrders() {
 function OrderCard({ order, products }: { order: DemoOrder; products: ReturnType<typeof useCatalogProducts>["products"] }) {
   return (
     <article className="order-card">
-      <div className="order-card-heading"><div><strong>{order.id}</strong><span>Đặt ngày {new Date(order.createdAt).toLocaleDateString("vi-VN")}</span></div><span className="order-status">{order.status}</span></div>
+      <div className="order-card-heading"><div><strong>{order.id}</strong><span>Đặt ngày {formatOrderDate(order.createdAt)}</span></div><span className="order-status">{order.status}</span></div>
       <div className="order-card-products">{order.items.map((item) => {
         const product = products.find((candidate) => candidate.id === item.productId);
         const productName = item.productName ?? product?.name;
@@ -146,7 +152,7 @@ export function OrderDetails({ orderId }: { orderId: string }) {
     <section className="orders-page">
       <div className="breadcrumb"><Link href="/orders">Đơn hàng của tôi</Link> / {order.id}</div>
       <h1>Theo dõi đơn hàng</h1>
-      <p className="muted">Mã đơn hàng: <strong>{order.id}</strong> · {new Date(order.createdAt).toLocaleString("vi-VN")}</p>
+      <p className="muted">Mã đơn hàng: <strong>{order.id}</strong> · {formatOrderDate(order.createdAt)}</p>
       <div className="tracking-card"><span className="order-status">{order.status}</span><div className="tracking-steps"><span className="complete">Đã đặt hàng</span><span className={order.status === "Đang giao" || order.status === "Đã giao" ? "complete" : ""}>Đang giao</span><span className={order.status === "Đã giao" ? "complete" : ""}>Đã giao</span></div><p>Trạng thái đơn hàng được cập nhật từ hệ thống cửa hàng.</p></div>
       <div className="order-card">
         <h2>Sản phẩm</h2>

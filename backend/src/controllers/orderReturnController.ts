@@ -1,3 +1,5 @@
+import AfterSale from "../models/afterSaleModel.js";
+import { recordReference } from "../services/afterSale.js";
 import type { Response, NextFunction } from "express";
 import mongoose from "mongoose";
 import type { AuthRequest } from "../middlewares/authMiddleware.js";
@@ -27,11 +29,12 @@ export class OrderReturnController {
       const id = orderId(req);
       const order = await Order.findById(id).lean();
       if (!order) throw new AppError("Không tìm thấy đơn hàng.", 404);
-      const [history, receipt] = await Promise.all([
+      const [history, receipt, afterSales] = await Promise.all([
         OrderStatusHistory.find({ order_id: id }).populate("changed_by", "name").sort({ created_at: 1, _id: 1 }).lean(),
         OrderReturn.findOne({ order_id: id }).lean(),
+        AfterSale.find({ order_id: id }).select("kind stage amount reference lines history").sort({ created_at: -1 }).lean(),
       ]);
-      res.json({ status: "success", data: { order, history, receipt } });
+      res.json({ status: "success", data: { order, history, receipt, afterSales } });
     } catch (error) { next(error); }
   }
 
@@ -123,7 +126,9 @@ export class OrderReturnController {
         if (await Order.exists({ "refund.reference": reference }).session(session)) {
           throw new AppError("Mã giao dịch hoàn tiền đã được ghi nhận.", 409);
         }
+        await recordReference(reference, order._id, session);
         order.payment_status = "refunded";
+        order.refunded_amount = amount;
         order.refund = { amount, reference, dedup_reference: reference, note, at: new Date(), by: req.user!._id };
         await order.save({ session });
         await OrderStatusHistory.create([{ order_id: id, status: order.order_status, note: `Ghi nhận đã hoàn ${amount} VND, mã ${reference}. ${note}`, changed_by: req.user!._id }], { session });

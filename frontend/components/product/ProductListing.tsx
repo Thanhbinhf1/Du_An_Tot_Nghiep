@@ -51,7 +51,7 @@ export default function ProductListing({ searchMode = false }: { searchMode?: bo
   const pageParam = Number(params.get("page"));
   const currentPage = Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1;
 
-  const { products: catalogProducts, error: catalogError, loading } = useCatalogProducts();
+  const { products: catalogProducts, error: catalogError, loading } = useCatalogProducts(query.trim().replace(/\s+/g, " "));
   const { categories: catalogCategories = [], error: categoryLoadError } = useCatalogCategories();
   const [catalogBrands, setCatalogBrands] = useState<ApiBrand[]>([]);
 
@@ -100,16 +100,9 @@ export default function ProductListing({ searchMode = false }: { searchMode?: bo
   }, [catalogBrands, catalogProducts]);
 
   const visibleProducts = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("vi");
     const activeRange = priceRanges.find((range) => range.id === priceRangeId) ?? priceRanges[0];
 
     const filtered = catalogProducts.filter((product) => {
-      const matchesQuery =
-        !normalizedQuery ||
-        `${product.name} ${product.category} ${product.color} ${product.code} ${product.brand ?? ""}`
-          .toLocaleLowerCase("vi")
-          .includes(normalizedQuery);
-
       const matchesCategory =
         !category ||
         category === "Tất cả" ||
@@ -120,7 +113,7 @@ export default function ProductListing({ searchMode = false }: { searchMode?: bo
         !selectedBrand ||
         (product.brand ?? STORE_NAME).toLocaleLowerCase("vi") === selectedBrand.toLocaleLowerCase("vi");
 
-      return matchesQuery && matchesCategory && matchesBrand && matchesCatalogFilter(product, {
+      return matchesCategory && matchesBrand && matchesCatalogFilter(product, {
         sizes: selectedSize ? [selectedSize] : [], colors: selectedColor ? [selectedColor] : [],
         min: activeRange.min, max: Math.min(activeRange.max, maxPrice ?? Infinity), status: statusFilter,
       });
@@ -142,7 +135,6 @@ export default function ProductListing({ searchMode = false }: { searchMode?: bo
     category,
     maxPrice,
     priceRangeId,
-    query,
     selectedBrand,
     selectedColor,
     selectedSize,
@@ -195,6 +187,7 @@ export default function ProductListing({ searchMode = false }: { searchMode?: bo
           <input
             id="catalog-query"
             name="q"
+            maxLength={100}
             value={query}
             onChange={(event) => changeFilters({ q: event.target.value }, true)}
             placeholder="Bạn đang tìm áo thun, sơ mi, váy...?"

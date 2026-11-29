@@ -203,6 +203,35 @@ test("filter changes and ordinal references keep the correct shopping context", 
   assert.equal(parseTurn("2 chiếc", readContext({ intent: "cart", purchasePending: true, productId: reply.productId })).quantity, 2);
 });
 
+test("casual searches, result comparisons and new requests are routed independently", async () => {
+  seedCatalog();
+  assert.equal(parseTurn("xin cahfo", {}).intent, "greeting");
+  assert.equal(parseTurn("có áo thun nào không?", {}).filters?.query, "ao thun");
+  assert.deepEqual(parseTurn("tìm áo thun đi học tới 300k", {}).filters,
+    { query: "ao thun", maxPrice: 300000, occasion: "di hoc" });
+  assert.equal(parseTurn("cho tôi sp dưới 1.200.000đ", {}).filters?.maxPrice, 1200000);
+  assert.equal(parseTurn("cao 1.2m", {}).height, 120);
+
+  const ids = [String(shirtId), String(bottomId)];
+  const previous = readContext({ intent: "compare", awaiting: "compare", resultProductIds: ids });
+  for (const text of ["so sánh mẫu 1 và mẫu 2", "So sánh 2 mẫu đầu"]) {
+    const turn = parseTurn(text, previous);
+    assert.equal(turn.ordinal, undefined);
+    assert.deepEqual(turn.compare, ids);
+    assert.equal((await compareProducts(turn)).cards?.length, 2);
+  }
+  assert.equal(parseTurn("tìm áo polo", previous).intent, "search");
+  assert.equal(parseTurn("màu đen", readContext({ intent: "size", filters: { query: "quan jean" } })).intent, "search");
+
+  const current = readContext({ intent: "search", resultProductIds: [ids[0]] });
+  assert.equal(parseTurn("tư vấn size", current).productId, ids[0]);
+  assert.equal(parseTurn("bao nhiêu tiền?", current).productId, ids[0]);
+  assert.equal(parseTurn("còn size nào?", { ...current, filters: { size: "L" } }).filters?.size, undefined);
+  const measuring = readContext({ intent: "size", awaiting: "size", productId: ids[0], height: 168 });
+  assert.equal(parseTurn("57kg", measuring).height, 168);
+  assert.equal(parseTurn("57kg", measuring, String(bottomId)).productId, ids[0]);
+});
+
 test("cart does not write when the confirmed price or stock changed", async () => {
   mock.method(Variant, "findById", async () => ({ status: true, product_id: shirtId, price: 275000, sale_price: 269000, stock_quantity: 3 }));
   mock.method(Product, "exists", async () => ({ _id: shirtId }));

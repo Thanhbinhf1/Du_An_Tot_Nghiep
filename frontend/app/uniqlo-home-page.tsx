@@ -35,19 +35,38 @@ function collectionSlides(
   defaults: BannerSlide[],
   badge: string,
   customMedia?: string,
+  productOffset = 0,
 ): BannerSlide[] {
   const resolvedMedia = customMedia ? resolveProductImage(customMedia) : "";
-  const featured = products.filter((product) => product.image && product.inStock).slice(0, 3);
-  if (!featured.length) {
-    return resolvedMedia
-      ? [{ src: resolvedMedia, alt: badge, position: "50% 50%" }]
-      : defaults;
+  const inStock = products.filter((product) => product.image && product.inStock);
+  const shifted = productOffset > 0 && inStock.length > productOffset
+    ? [...inStock.slice(productOffset), ...inStock.slice(0, productOffset)]
+    : inStock;
+  const featured = shifted.slice(0, 3);
+  if (resolvedMedia) {
+    const lead = featured[0];
+    if (!lead) return [{ src: resolvedMedia, alt: badge, position: "50% 50%" }];
+    const isSale = Boolean(lead.originalPrice && lead.originalPrice > lead.price);
+    return [{
+      src: resolvedMedia,
+      alt: lead.name,
+      position: "50% 30%",
+      product: {
+        name: lead.name,
+        href: `/product/${lead.id}`,
+        description: lead.description?.slice(0, 110) || undefined,
+        price: formatVnd(lead.price),
+        originalPrice: isSale && lead.originalPrice ? formatVnd(lead.originalPrice) : undefined,
+        badge: isSale ? "ƯU ĐÃI CÓ HẠN" : badge,
+      },
+    }];
   }
+  if (!featured.length) return defaults;
   return featured.map((product, idx) => {
     const fallbackBg = defaults[idx % defaults.length];
     const isSale = Boolean(product.originalPrice && product.originalPrice > product.price);
     return {
-      src: (idx === 0 && resolvedMedia) ? resolvedMedia : (fallbackBg?.src || product.image),
+      src: fallbackBg?.src || product.image,
       alt: product.name,
       position: fallbackBg?.position || "50% 25%",
       product: {
@@ -67,7 +86,7 @@ function isAdultFashion(product: Product) {
 }
 
 function Collection({
-  id, title, href, products, loading, emptyText, error, slides,
+  id, title, href, products, loading, emptyText, error, slides, secondarySlides,
 }: {
   id: string;
   title: string;
@@ -77,6 +96,7 @@ function Collection({
   emptyText: string;
   error?: boolean;
   slides?: BannerSlide[];
+  secondarySlides?: BannerSlide[];
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const [scrollState, setScrollState] = useState({ previous: false, next: false });
@@ -103,10 +123,17 @@ function Collection({
     if (element) element.scrollBy({ left: direction * element.clientWidth * .75 });
   }
 
+  const hasBanners = Boolean(slides || secondarySlides);
+
   return (
     <section className="home-collection" id={id} aria-labelledby={`${id}-title`} aria-busy={loading}>
-      {slides && <BannerCarousel slides={slides} label={`banner ${title.toLocaleLowerCase("vi")}`} className="home-collection-banner" />}
-      <div className={`home-section${slides ? " home-collection-content" : ""}`}>
+      {hasBanners && (
+        <div className="home-collection-banners">
+          {slides && <BannerCarousel slides={slides} label={`banner 1 ${title.toLocaleLowerCase("vi")}`} className="home-collection-banner" />}
+          {secondarySlides && <BannerCarousel slides={secondarySlides} label={`banner 2 ${title.toLocaleLowerCase("vi")}`} className="home-collection-banner" />}
+        </div>
+      )}
+      <div className={`home-section${hasBanners ? " home-collection-content" : ""}`}>
         <div className="home-section-heading">
           <h2 id={`${id}-title`}>{title}</h2>
           <div className="home-section-controls">
@@ -163,8 +190,14 @@ export default function HomePage() {
       categoryPhotos.set(product.categoryId, product.image);
     }
   }
+  const isGenderSpecificCategory = (category: { name: string; slug: string }) =>
+    /(?:^|-)(?:nam|nu|tre-em|em-be)$/i.test(category.slug.trim()) ||
+    /(?:\s|^)(?:nam|nữ|trẻ em|em bé)$/i.test(category.name.trim());
+
   const collections = categories.filter((category) =>
+    !category.parent_id &&
     !getAudienceName(category.slug) &&
+    !isGenderSpecificCategory(category) &&
     (category.audiences?.length || category.image || category.thumbnail || categoryPhotos.has(category._id)),
   ).sort((first, second) =>
     (categoryRank.get(first.slug) ?? categoryOrder.length) -
@@ -183,8 +216,10 @@ export default function HomePage() {
   const publishedOutfits = outfits?.filter((outfit) => outfit.product_ids.some((id) => productIds.has(id))) ?? [];
 
   const heroImage = resolveProductImage(hero.image);
+  const heroAlt = [hero.title, hero.accent].filter(Boolean).join(" ");
   const homeSlides: BannerSlide[] = [
-    { src: heroImage, alt: [hero.title, hero.accent].filter(Boolean).join(" "), position: "50% 25%" },
+    { src: heroImage, alt: heroAlt, position: "50% 25%" },
+    ...(hero.image2 ? [{ src: resolveProductImage(hero.image2), alt: `${heroAlt} — Banner 2`, position: "50% 25%" }] : []),
   ];
 
   return (
@@ -249,6 +284,14 @@ export default function HomePage() {
           [storefrontPhotos[1], storefrontPhotos[0], storefrontPhotos[2]],
           "MỚI VỀ",
           hero.collectionVideos?.newArrivals,
+          0,
+        )}
+        secondarySlides={collectionSlides(
+          newArrivals,
+          [storefrontPhotos[0], storefrontPhotos[2], storefrontPhotos[1]],
+          "NỔI BẬT",
+          hero.collectionVideos?.newArrivals2,
+          1,
         )}
       />
 
@@ -266,6 +309,14 @@ export default function HomePage() {
             [storefrontPhotos[2], storefrontPhotos[1]],
             "ƯU ĐÃI CÓ HẠN",
             hero.collectionVideos?.sale,
+            0,
+          )}
+          secondarySlides={collectionSlides(
+            saleProducts,
+            [storefrontPhotos[1], storefrontPhotos[0]],
+            "ƯU ĐÃI ĐẶC BIỆT",
+            hero.collectionVideos?.sale2,
+            1,
           )}
         />
       )}

@@ -1,7 +1,9 @@
 export type CollectionBannerVideos = {
   newArrivals?: string;
+  newArrivals2?: string;
   featured?: string;
   sale?: string;
+  sale2?: string;
 };
 
 export type StorefrontHero = {
@@ -11,6 +13,7 @@ export type StorefrontHero = {
   ctaLabel: string;
   ctaHref: string;
   image: string;
+  image2?: string;
   collectionVideos?: CollectionBannerVideos;
 };
 

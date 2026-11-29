@@ -82,6 +82,7 @@ export async function applyVerifiedPaymentFailure(input: {
         $set: {
           payment_status: "failed",
           order_status: "cancelled",
+          ...(!previouslyCancelled ? { cancelled_at: new Date() } : {}),
         },
       },
       {

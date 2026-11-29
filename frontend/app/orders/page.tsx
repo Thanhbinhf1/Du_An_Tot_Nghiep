@@ -1,11 +1,12 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import { useDemoAuth } from "@/lib/demo-auth";
 import CancelOrderButton from "@/components/orders/CancelOrderButton";
-import RequestReturnButton from "@/components/orders/RequestReturnButton";
 import {
   getMyBackendOrders,
   orderStatusText,
@@ -20,17 +21,19 @@ import { createOnlineCheckout } from "@/lib/online-checkout";
 const orderTabs: { id: "all" | OrderStatus; label: string }[] = [
   { id: "all", label: "Tất cả" },
   { id: "pending", label: "Chờ xác nhận" },
-  { id: "processing", label: "Đang chuẩn bị" },
+  { id: "processing", label: "Đã xác nhận" },
+  { id: "preparing", label: "Đang chuẩn bị" },
   { id: "shipping", label: "Đang giao" },
   { id: "delivery_failed", label: "Giao thất bại" },
   { id: "returning", label: "Đang hoàn về" },
-  { id: "returned", label: "Đã hoàn hàng" },
+  { id: "returned", label: orderStatusText.returned },
+  { id: "delivered", label: "Đã giao" },
   { id: "completed", label: "Hoàn thành" },
   { id: "cancelled", label: "Đã hủy" },
 ];
 
 export default function BackendOrdersPage() {
-  const { token, account, isHydrated } = useDemoAuth();
+  const { token, isHydrated } = useDemoAuth();
   if (!isHydrated) {
     return <section className="container" style={{ padding: "40px 0" }}><p role="status">Đang kiểm tra đăng nhập...</p></section>;
   }
@@ -41,10 +44,10 @@ export default function BackendOrdersPage() {
       <Link href="/dang-nhap" className="pill-button dark">Đăng nhập ngay</Link>
     </section>;
   }
-  return <AccountOrders key={token} token={token} account={account} />;
+  return <AccountOrders key={token} token={token} />;
 }
 
-function AccountOrders({ token, account }: { token: string; account?: string }) {
+function AccountOrders({ token }: { token: string }) {
   const mounted = useRef(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [activeTab, setActiveTab] = useState<"all" | OrderStatus>("all");
@@ -215,7 +218,7 @@ function AccountOrders({ token, account }: { token: string; account?: string }) 
                       Đơn hàng #{order._id.slice(-8).toUpperCase()}
                     </h2>
                     <span className="small muted">
-                      Đặt lúc: {createdDate ? new Date(createdDate).toLocaleString("vi-VN") : "Gần đây"} • Mã: {order._id}
+                      Đặt lúc: {formatOrderDate(createdDate)} • Mã: {order._id}
                     </span>
                   </div>
 
@@ -332,13 +335,7 @@ function AccountOrders({ token, account }: { token: string; account?: string }) 
                     {/* Đánh giá & Đổi/trả sản phẩm khi đơn hoàn thành */}
                     {isCompleted && (
                       <>
-                        <RequestReturnButton
-                          orderId={order._id}
-                          receiverName={order.receiver_name}
-                          userEmail={account}
-                          token={token}
-                          onSubmitted={(ticketId) => setCancelSuccess(`Đã gửi yêu cầu đổi/trả cho đơn #${order._id.slice(-8).toUpperCase()} (Mã hồ sơ: ${ticketId}).`)}
-                        />
+                        <Link className="pill-button small-pill" href={`/orders/${order._id}#doi-tra`}>Xem đổi/trả</Link>
                         <Link className="pill-button dark small-pill" href={`/orders/${encodeURIComponent(order._id)}#danh-gia`} scroll={false}>
                           ★ Chọn sản phẩm để đánh giá
                         </Link>

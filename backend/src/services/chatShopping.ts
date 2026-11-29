@@ -40,7 +40,7 @@ export async function searchProducts(filters: Criteria = {}, productId?: string)
     return {
       text: `Mình tìm được ${cards.length - Number(Boolean(soldOut.length))} mẫu còn hàng phù hợp.${soldOut.length ? " Một số mẫu có đúng biến thể yêu cầu đã hết hàng." : ""}${occasionNote}`,
       cards,
-      suggestions: ["So sánh sản phẩm", "Tư vấn size"],
+      suggestions: cards.length > 1 ? ["So sánh 2 mẫu đầu", "Tư vấn size"] : ["Tư vấn size mẫu 1"],
     };
   }
   const requirements = [color ? `màu ${colorLabel(color)}` : "", size ? `size ${size.toUpperCase()}` : "",

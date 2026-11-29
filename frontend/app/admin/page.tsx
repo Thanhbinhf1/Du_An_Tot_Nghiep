@@ -20,6 +20,7 @@ import AdminCustomers from "./AdminCustomers";
 import AdminReviews from "./AdminReviews";
 import AdminOutfits from "./AdminOutfits";
 import AdminReportsSettings from "./AdminReportsSettings";
+import AdminAfterSales from "./AdminAfterSales";
 import AdminContacts from "./AdminContacts";
 import BrandManager from "./BrandManager";
 import AdminCategories from "./AdminCategories";
@@ -289,7 +290,8 @@ export default function AdminPage() {
           {activeSection === "outfits" && <AdminOutfits request={adminRequest} paginatedRequest={adminRequestPage} isAdmin={isAdmin} />}
 
           {/* 12. YÊU CẦU LIÊN HỆ */}
-          {(activeSection === "contacts" || activeSection === "returns") && <AdminContacts request={adminRequest} fixedTopic={activeSection === "returns" ? "doi-tra" : undefined} />}
+          {activeSection === "returns" && <AdminAfterSales request={adminRequest} admin={isAdmin} />}
+          {activeSection === "contacts" && <AdminContacts request={adminRequest} />}
 
           {activeSection === "activity" && <AdminActivity request={adminRequest} />}
 

@@ -48,9 +48,14 @@ function query<T>(rows: T[]) {
 
 test("admin orders can retrieve records beyond the former 200-order cutoff", async () => {
   const rows = Array.from({ length: 225 }, () => ({ _id: new mongoose.Types.ObjectId(), order_status: "pending" }));
-  mock.method(Order, "find", (filter: unknown) => { assert.deepEqual(filter, { order_status: "pending" }); return query(rows); });
+
   mock.method(Order, "countDocuments", async () => rows.length);
-  mock.method(Order, "aggregate", async () => [{ _id: "pending", count: rows.length }]);
+  mock.method(Order, "aggregate", async (pipeline: Record<string, unknown>[]) => {
+    if (pipeline.some(stage => stage.$group)) return [{ _id: "pending", count: rows.length }];
+    assert.deepEqual(pipeline[0], { $match: { order_status: "pending" } });
+    assert.deepEqual(pipeline.slice(-3), [{ $sort: { queue_rank: 1, created_at: 1, _id: 1 } }, { $skip: 200 }, { $limit: 25 }]);
+    return rows.slice(200, 225);
+  });
   mock.method(Detail, "find", () => query([]));
   const response = await fetch(base + "/orders?page=9&limit=25&status=pending", { headers: headers() });
   assert.equal(response.status, 200);

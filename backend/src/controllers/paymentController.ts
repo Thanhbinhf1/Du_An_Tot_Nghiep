@@ -1,3 +1,4 @@
+import { vnGatewayDate } from "../services/orderDates.js";
 import type { Response, NextFunction } from "express";
 import mongoose from "mongoose";
 
@@ -233,6 +234,7 @@ export class PaymentController {
           throw new AppError("Thanh toán đã được xử lý", 409);
         }
 
+        const receivedAt = new Date();
         const order = await Order.findOneAndUpdate(
           {
             _id: payment.order_id,
@@ -244,6 +246,7 @@ export class PaymentController {
           {
             $set: {
               payment_status: "success",
+              paid_at: receivedAt,
               transaction_id: transactionId.trim(),
             },
           },
@@ -268,7 +271,7 @@ export class PaymentController {
             $set: {
               status: "success",
               transaction_id: transactionId.trim(),
-              paid_at: new Date(),
+              paid_at: receivedAt,
             },
           },
           {
@@ -358,24 +361,7 @@ export class PaymentController {
               throw new Error("Invalid expiry");
             }
 
-            const year = Number(expireValue.slice(0, 4));
-            const month = Number(expireValue.slice(4, 6));
-            const day = Number(expireValue.slice(6, 8));
-            const hour = Number(expireValue.slice(8, 10));
-            const minute = Number(expireValue.slice(10, 12));
-            const second = Number(expireValue.slice(12, 14));
-
-            // VNPay sử dụng giờ Việt Nam UTC+7
-            expiresAt = new Date(
-              Date.UTC(year, month - 1, day, hour - 7, minute, second),
-            );
-
-            if (
-              Number.isNaN(expiresAt.getTime()) ||
-              expiresAt.getUTCFullYear() !== year
-            ) {
-              throw new Error("Invalid expiry");
-            }
+            expiresAt = vnGatewayDate(expireValue);
           } catch {
             throw new AppError(
               "URL thanh toán không hợp lệ, cần kiểm tra giao dịch",
@@ -621,6 +607,7 @@ export class PaymentController {
         txnRef: vnp_TxnRef,
         transactionNo: vnp_TransactionNo,
         amount: vnp_Amount,
+        ...(typeof query.vnp_PayDate === "string" && { eventAt: vnGatewayDate(query.vnp_PayDate) }),
       });
 
       if (result === "confirmed") {
@@ -1074,6 +1061,7 @@ export class PaymentController {
         }
 
         // 5. Cập nhật đơn có điều kiện
+        const receivedAt = new Date();
         const updatedOrder = await Order.findOneAndUpdate(
           {
             _id: order._id,
@@ -1084,6 +1072,7 @@ export class PaymentController {
           {
             $set: {
               payment_status: "success",
+              paid_at: receivedAt,
               transaction_id: momoTransId,
             },
           },
@@ -1108,8 +1097,9 @@ export class PaymentController {
           {
             $set: {
               status: "success",
-              paid_at: new Date(),
+              paid_at: receivedAt,
               momo_transaction_id: momoTransId,
+              ...(Number.isFinite(+new Date(data.responseTime)) && { provider_event_at: new Date(data.responseTime) }),
             },
           },
           {

@@ -17,7 +17,7 @@ export type DeliveryAddress = {
 export type DemoOrder = {
   id: string;
   createdAt: string;
-  status: "Chờ xác nhận" | "Đang xử lý" | "Đang giao" | "Đã giao" | "Đã hủy";
+  status: "Chờ xác nhận" | "Đang xử lý" | "Đã xác nhận" | "Đang chuẩn bị" | "Hoàn thành" | "Giao thất bại" | "Đang hoàn về" | "Đã kiểm hàng hoàn" | "Đang giao" | "Đã giao" | "Đã hủy";
   items: Array<CartItem & { productName?: string; priceAtBuy?: number }>;
   total: number;
   couponCode?: string;

@@ -444,6 +444,18 @@ scenario("PAY-003", "VNPay lịch sử: signed success và callback trùng", "Se
   await signIn(page); await page.goto(`/orders/${created.order_id}`); await expect(page.getByText("Đã thanh toán", { exact: true }).first()).toBeVisible();
 });
 
+test("ORDER-EVENTS · VNPay đến sau hủy vào đúng hàng chờ hoàn", async () => {
+  const { created, data } = await vnpayOrder();
+  const id = created.order_id;
+  await db.collection("orders").updateOne(idFilter(id), { $set: { order_status: "cancelled" } });
+  const params = signedVNPay({ ...data, vnp_PayDate: "20260101000000" });
+  for (const code of ["00","02"]) expect((await api("/payments/vnpay/ipn?" + params)).body.RspCode).toBe(code);
+  const list = await api("/admin/orders?queue=refund_due&search=" + id, { token: await token("admin") });
+  expect(list.body.data[0]).toMatchObject({ order_status: "cancelled", payment_status: "success" });
+  const receipt = await db.collection("payments").findOne({ order_id: oid(id) });
+  expect(receipt.provider_event_at.toISOString()).toBe("2025-12-31T17:00:00.000Z");
+});
+
 scenario("PAY-004", "VNPay lịch sử: chữ ký sai hoặc số tiền sai không ghi thanh toán", "Seed đơn/payment lịch sử vào DB QA; gửi invalid signature rồi valid signature/amount sai", "Code97 và04; payment/order vẫn pending", paymentFile, async () => {
   const { created, payment, data } = await vnpayOrder(); const forged = signedVNPay(data); forged.set("vnp_SecureHash", "0".repeat(128));
   expect((await api(`/payments/vnpay/ipn?${forged}`)).body.RspCode).toBe("97");

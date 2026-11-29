@@ -1,9 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { API_BASE_URL, readApiResponse } from "@/lib/api";
-import { useDemoAuth } from "@/lib/demo-auth";
 import { useStoreInfo } from "@/lib/useStoreInfo";
 import { STORE_NAME } from "@/lib/store-brand";
 
@@ -22,59 +19,15 @@ const EXCLUDED_CONDITIONS = [
 ];
 
 const RETURN_STEPS = [
-  { step: "01", title: "Gửi yêu cầu đổi / trả", desc: "Điền mã đơn hàng, chọn hình thức đổi size/màu hoặc trả hàng hoàn tiền ngay tại biểu mẫu bên dưới." },
+  { step: "01", title: "Gửi yêu cầu đổi / trả", desc: "Mở chi tiết đơn hàng, chọn sản phẩm và hình thức đổi/trả." },
   { step: "02", title: "Xác nhận điều kiện", desc: "Bộ phận CSKH kiểm tra đơn hàng và phản hồi hướng dẫn gửi hàng trong vòng 24 giờ làm việc." },
   { step: "03", title: "Gửi hàng về cửa hàng", desc: "Đóng gói sản phẩm nguyên tem mác và gửi về địa chỉ kho theo hướng dẫn." },
   { step: "04", title: "Đổi mới hoặc hoàn tiền", desc: "Sau khi kiểm tra đạt điều kiện, cửa hàng gửi sản phẩm đổi mới hoặc hoàn tiền trong 3–7 ngày làm việc." },
 ];
 
 export default function ReturnsPage() {
-  const { isHydrated, account } = useDemoAuth();
   const store = useStoreInfo();
   const brand = store?.store_name || STORE_NAME;
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState(account && account.includes("@") ? account : "");
-  const [orderCode, setOrderCode] = useState("");
-  const [requestType, setRequestType] = useState("Đổi kích cỡ / màu sắc");
-  const [details, setDetails] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
-  const [ticketId, setTicketId] = useState("");
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending) return;
-    setSending(true);
-    setError("");
-    setTicketId("");
-    try {
-      const composedMessage = [
-        `Hình thức yêu cầu: ${requestType}`,
-        `Mã đơn hàng: ${orderCode.trim().toUpperCase()}`,
-        `Chi tiết: ${details.trim()}`,
-      ].join("\n");
-
-      const response = await fetch(`${API_BASE_URL}/contact`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          topic: "doi-tra",
-          message: composedMessage,
-        }),
-      });
-      const ticket = await readApiResponse<{ id: string }>(response);
-      setTicketId(ticket.id);
-      setOrderCode("");
-      setDetails("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Không thể gửi yêu cầu đổi trả. Vui lòng thử lại.");
-    } finally {
-      setSending(false);
-    }
-  }
 
   return (
     <section className="info-page policy-page">
@@ -149,81 +102,10 @@ export default function ReturnsPage() {
       <section className="policy-section" id="gui-yeu-cau-doi-tra" aria-labelledby="return-form-title">
         <h2 id="return-form-title">Gửi yêu cầu đổi / trả hàng trực tuyến</h2>
         <p className="policy-section-sub">
-          Điền thông tin đơn hàng bên dưới. Yêu cầu sẽ được chuyển trực tiếp tới bộ phận Chăm sóc khách hàng của {brand}.
+          Mở chi tiết đơn hàng, chọn “Yêu cầu đổi/trả” để gửi và theo dõi tiến trình.
         </p>
 
-        <form className="policy-return-form" onSubmit={handleSubmit}>
-          <div className="policy-form-grid">
-            <label className="policy-field">
-              <span>Họ và tên *</span>
-              <input
-                required
-                maxLength={120}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nguyễn Văn A"
-              />
-            </label>
-
-            <label className="policy-field">
-              <span>Email liên hệ *</span>
-              <input
-                type="email"
-                required
-                maxLength={254}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="email@example.com"
-              />
-            </label>
-
-            <label className="policy-field">
-              <span>Mã đơn hàng *</span>
-              <input
-                required
-                maxLength={50}
-                value={orderCode}
-                onChange={(e) => setOrderCode(e.target.value)}
-                placeholder="VD: #D1DA1747"
-              />
-            </label>
-
-            <label className="policy-field">
-              <span>Hình thức yêu cầu *</span>
-              <select value={requestType} onChange={(e) => setRequestType(e.target.value)}>
-                <option value="Đổi kích cỡ / màu sắc">Đổi kích cỡ / màu sắc</option>
-                <option value="Trả hàng & hoàn tiền">Trả hàng &amp; hoàn tiền</option>
-                <option value="Sản phẩm lỗi / giao sai mẫu">Sản phẩm lỗi / giao sai mẫu</option>
-              </select>
-            </label>
-          </div>
-
-          <label className="policy-field">
-            <span>Chi tiết sản phẩm &amp; lý do đổi trả *</span>
-            <textarea
-              required
-              rows={4}
-              maxLength={2500}
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Ghi rõ tên sản phẩm, size/màu muốn đổi hoặc mô tả tình trạng sản phẩm..."
-            />
-          </label>
-
-          {error && <p className="cancel-order-error" role="alert">{error}</p>}
-          {ticketId && (
-            <p className="product-added-message" role="status">
-              Đã tiếp nhận yêu cầu đổi trả thành công! Mã hồ sơ hỗ trợ: <strong>{ticketId}</strong>. Cửa hàng sẽ liên hệ qua email trong 24 giờ làm việc.
-            </p>
-          )}
-
-          <div className="policy-form-footer">
-            <button type="submit" className="pill-button dark" disabled={!isHydrated || sending}>
-              {sending ? "Đang gửi yêu cầu..." : "Gửi yêu cầu đổi / trả"}
-            </button>
-            <Link href="/shipping" className="pill-button">Xem chính sách giao hàng</Link>
-          </div>
-        </form>
+        <Link className="pill-button dark" href="/orders">Chọn đơn hàng đã giao</Link>
       </section>
     </section>
   );

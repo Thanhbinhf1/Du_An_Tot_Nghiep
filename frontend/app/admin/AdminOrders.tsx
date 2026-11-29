@@ -1,11 +1,13 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
+
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { AdminRequest, AdminPaginatedRequest } from "./ProductVariantsManager";
 import type { ApiPagination } from "@/lib/api";
 import AdminPagination, { adminListPath } from "./AdminPagination";
 import { queueLabels, navigate, type OrderQueue } from "./adminNavigation";
-import { paymentStatusText, paymentMethodText, type OrderStatus, type OrderPaymentStatus } from "@/lib/order-api";
+import { orderStatusText, paymentStatusText, paymentMethodText, type OrderStatus, type OrderPaymentStatus } from "@/lib/order-api";
 import type { OrderPaymentResponse } from "@/lib/payment-api";
 import OrderInvoiceModal, { type FullAdminOrder } from "./OrderInvoiceModal";
 import OrderReturnPanel from "./OrderReturnPanel";
@@ -14,21 +16,20 @@ import AdminIcon from "./AdminIcon";
 
 const nextOrderStatus = {
   pending: "processing",
-  processing: "shipping",
-  shipping: "completed",
+  processing: "preparing",
+  preparing: "shipping",
+  shipping: "delivered",
+  delivered: "completed",
 } as const;
 
-const statusLabels: Record<string, string> = {
-  pending: "Chờ xác nhận",
-  processing: "Đang xử lý",
-  shipping: "Đang giao",
-  delivery_failed: "Giao thất bại",
-  returning: "Đang hoàn về",
-  returned: "Đã kiểm hàng hoàn",
-  completed: "Hoàn thành",
-  cancelled: "Đã hủy",
-};
-const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+const statusLabels: Record<string,string> = orderStatusText;
+const actionLabels: Record<string, string> = { processing: "Xác nhận đơn", preparing: "Bắt đầu chuẩn bị", shipping: "Bàn giao vận chuyển", delivered: "Xác nhận giao thành công", completed: "Hoàn thành" };
+function nextAction(order: FullAdminOrder) {
+  if (order.order_status === "delivered" && order.payment_method === "COD" && order.payment_status === "pending") return "collect";
+  if (order.payment_status !== "success" && !(order.payment_method === "COD" && order.payment_status === "pending")) return null;
+  return nextOrderStatus[order.order_status as keyof typeof nextOrderStatus] ?? null;
+}
+actionLabels.collect = "Xác nhận đã thu đủ COD";
 const shippingLabels: Record<string, string> = { Standard: "Tiêu chuẩn", Express: "Nhanh" };
 
 export type OrderListView = {
@@ -57,6 +58,9 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
   const [pagination, setPagination] = useState<ApiPagination>();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [paymentFilter, setPaymentFilter] = useState<string>("all");
+  const [dateField, setDateField] = useState("created_at");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [shippingFilter, setShippingFilter] = useState("all");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [search, setSearch] = useState(initialSearch);
@@ -79,7 +83,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
   const fetchOrders = useCallback((signal: AbortSignal) =>
     paginatedRequest<FullAdminOrder[]>(adminListPath("/admin/orders", {
       page, limit, queue: activeQueue ?? "", status: activeStatus, method: paymentFilter, payment_status: activePaymentStatus,
-      shipping: shippingFilter, period: periodFilter, search: search.trim().replace(/^#/, ""),
+      shipping: shippingFilter, period: from || to ? "" : periodFilter, date_field: dateField, from, to, search: search.trim().replace(/^#/, ""),
     }), { signal })
       .then(({ data, pagination }) => {
         if (signal?.aborted) return;
@@ -93,31 +97,36 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
         if (!signal?.aborted) setListError(cause instanceof Error ? cause.message : "Không thể tải danh sách đơn hàng.");
       })
       .finally(() => { if (!signal?.aborted) setLoading(false); }),
-  [paginatedRequest, page, limit, activeStatus, activePaymentStatus, paymentFilter, shippingFilter, periodFilter, search, activeQueue]);
+  [paginatedRequest, page, limit, activeStatus, activePaymentStatus, paymentFilter, shippingFilter, periodFilter, from, to, dateField, search, activeQueue]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchOrders(controller.signal);
-    return () => controller.abort();
+    let timer: number;
+    async function refresh() {
+      await fetchOrders(controller.signal);
+      if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
+    }
+    void refresh();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, [fetchOrders, revision]);
 
   const refreshOrders = () => { setLoading(true); setRevision((value) => value + 1); };
 
   const updateOrderStatus = async (orderId: string, status: string) => {
     if (busy) return;
-    if (status === "completed" && orders.find((order) => order._id === orderId)?.payment_method === "COD" &&
-        !window.confirm("Xác nhận đơn đã giao thành công và đã thu đủ tiền COD?")) return;
+    if (status === "collect" && !window.confirm("Đã thu đủ tiền COD từ khách?")) return;
     setBusy(true);
     setError("");
     setSuccess("");
     try {
       await request(`/admin/orders/${orderId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(status === "collect" ? { status: "delivered", cod_collected: true } : { status }),
       });
-      setSuccess(`Đã chuyển trạng thái đơn hàng sang "${statusLabels[status]}".`);
+      setSuccess(status === "collect" ? "Đã ghi nhận thu COD." : `Trạng thái đơn hàng: ${statusLabels[status]}.`);
       refreshOrders();
     } catch (err) {
+      refreshOrders();
       setError(err instanceof Error ? err.message : "Cập nhật trạng thái đơn hàng thất bại.");
     } finally {
       setBusy(false);
@@ -142,6 +151,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
       setCancelReason("");
       refreshOrders();
     } catch (err) {
+      refreshOrders();
       setError(err instanceof Error ? err.message : "Hủy đơn hàng thất bại.");
     } finally {
       setBusy(false);
@@ -174,6 +184,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
       setSuccess("Đã xác nhận thanh toán chuyển khoản thành công.");
       refreshOrders();
     } catch (err) {
+      refreshOrders();
       setError(err instanceof Error ? err.message : "Không thể xác nhận chuyển khoản.");
     } finally {
       setBusy(false);
@@ -187,7 +198,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
       const result = await request<{ payment_status: string }>("/payments/sepay/orders/" + orderId + "/reconcile", { method: "POST" });
       setSuccess(result.payment_status === "success" ? "Đã ghi nhận chuyển khoản SePay." : "Chưa ghi nhận khoản chuyển khớp với đơn.");
       refreshOrders();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể đối soát SePay."); }
+    } catch (cause) { refreshOrders(); setError(cause instanceof Error ? cause.message : "Không thể đối soát SePay."); }
     finally { setBusy(false); }
   };
 
@@ -225,13 +236,15 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
         {!view && <div className="admin-order-tabs" aria-label="Lọc theo trạng thái đơn">
           {[
             { id: "all", label: "Tất cả đơn" },
-            { id: "pending", label: "Chờ xác nhận" },
-            { id: "processing", label: "Đang xử lý" },
+            { id: "pending", label: "Chờ xác nhận / thanh toán" },
+            { id: "processing", label: "Đã xác nhận" },
+  { id: "preparing", label: "Đang chuẩn bị" },
             { id: "shipping", label: "Đang giao" },
             { id: "delivery_failed", label: "Giao thất bại" },
             { id: "returning", label: "Đang hoàn về" },
             { id: "returned", label: "Đã kiểm hàng hoàn" },
-            { id: "completed", label: "Hoàn thành" },
+            { id: "delivered", label: "Đã giao" },
+  { id: "completed", label: "Hoàn thành" },
             { id: "cancelled", label: "Đã hủy" },
           ].map((tab) => (
             <button
@@ -286,8 +299,13 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
             </select>
           </div>
           <div className="filter-select-group">
-            <label htmlFor="admin-order-period-filter">Ngày đặt</label>
-            <select id="admin-order-period-filter" className="admin-select" value={periodFilter} onChange={(event) => { setPeriodFilter(event.target.value); setPage(1); setLoading(true); }}>
+            <label>Mốc thời gian <select className="admin-select" value={dateField} onChange={e => { setDateField(e.target.value); setPage(1); setLoading(true); }}>
+              <option value="created_at">Ngày đặt</option><option value="paid_at">Ngày ghi nhận thu tiền</option><option value="delivered_at">Ngày giao</option><option value="completed_at">Ngày hoàn thành</option>
+            </select></label>
+            <label>Từ ngày <input type="date" value={from} max={to} onChange={e => { setFrom(e.target.value); setPage(1); setLoading(true); }} /></label>
+            <label>Đến ngày <input type="date" value={to} min={from} onChange={e => { setTo(e.target.value); setPage(1); setLoading(true); }} /></label>
+            <label htmlFor="admin-order-period-filter">Khoảng ngày (giờ Việt Nam)</label>
+            <select id="admin-order-period-filter" className="admin-select" disabled={!!from || !!to} value={from || to ? "all" : periodFilter} onChange={(event) => { setPeriodFilter(event.target.value); setPage(1); setLoading(true); }}>
               <option value="all">Mọi thời điểm</option><option value="1">Hôm nay</option><option value="7">7 ngày gần nhất</option><option value="30">30 ngày gần nhất</option>
             </select>
           </div>
@@ -301,6 +319,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                 <th>Mã đơn</th>
                 <th>Khách hàng</th>
                 <th>Ngày đặt</th>
+                <th>Ngày xác nhận</th>
                 <th>Số SP</th>
                 <th>Tổng tiền</th>
                 <th>Thanh toán</th>
@@ -312,7 +331,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
             <tbody>
               {loading || listError || filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="admin-empty">
+                  <td colSpan={10} className="admin-empty">
                     {loading ? <AdminFeedback kind="loading" message="Đang tải đơn hàng…" /> : listError
                       ? <AdminFeedback kind="error" message={listError} onRetry={refreshOrders} />
                       : <AdminFeedback kind="empty" message={view?.empty ?? "Không có đơn hàng nào khớp điều kiện lọc."} />}
@@ -320,39 +339,35 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                 </tr>
               ) : (
                 filteredOrders.map((order) => {
-                  const canAdvance =
-                    (order.payment_method === "COD" || order.payment_status === "success") &&
-                    order.order_status in nextOrderStatus;
-                  const nextStatus = canAdvance
-                    ? nextOrderStatus[order.order_status as keyof typeof nextOrderStatus]
-                    : null;
+                  const nextStatus = nextAction(order);
                   const canCancel =
-                    (isAdmin || (order.payment_status !== "success" && order.payment_method !== "PayOS")) && (order.order_status === "pending" || order.order_status === "processing");
+                    (isAdmin || (order.payment_status !== "success" && order.payment_method !== "PayOS")) && (["pending","processing","preparing"].includes(order.order_status));
 
                   return (
                     <tr key={order._id}>
-                      <td>
+                      <td data-label="Mã đơn">
                         <strong className="admin-order-number">#{order._id.slice(-8).toUpperCase()}</strong>
                       </td>
-                      <td>
+                      <td data-label="Khách hàng">
                         <strong>{order.receiver_name}</strong>
                         <br />
                         <small>{order.receiver_phone}</small>
                       </td>
-                      <td><time dateTime={order.created_at}>{Number.isFinite(Date.parse(order.created_at)) ? orderDate.format(new Date(order.created_at)) : "—"}</time></td>
-                      <td>{order.items.length ? order.items.reduce((total, item) => total + item.quantity, 0) : "—"}</td>
-                      <td><strong>{formatPrice(order.final_amount)}</strong></td>
-                      <td>
+                      <td data-label="Ngày đặt"><time dateTime={order.created_at}>{formatOrderDate(order.created_at)}</time></td>
+                      <td data-label="Ngày xác nhận">{formatOrderDate(order.confirmed_at)}</td>
+                      <td data-label="Số SP">{order.items.length ? order.items.reduce((total, item) => total + item.quantity, 0) : "—"}</td>
+                      <td data-label="Tổng tiền"><strong>{formatPrice(order.final_amount)}</strong></td>
+                      <td data-label="Thanh toán">
                         <span className="payment-method-chip">{order.payment_method === "COD" ? "COD" : paymentMethodText[order.payment_method] ?? order.payment_method}</span>
                         <br />
                         <small
                           className={`payment-status-badge ${order.payment_status === "success" ? "paid" : "unpaid"}`}
                         >
-                          {paymentStatusText[order.payment_status]}
+                          {["pending", "processing", "preparing"].includes(order.order_status) && order.payment_method !== "COD" && order.payment_status === "success" ? "Ưu tiên · Đã thanh toán" : paymentStatusText[order.payment_status]}
                         </small>
                       </td>
-                      <td>{order.shipping_method ? shippingLabels[order.shipping_method] ?? order.shipping_method : "—"}</td>
-                      <td>
+                      <td data-label="Giao hàng">{order.shipping_method ? shippingLabels[order.shipping_method] ?? order.shipping_method : "—"}</td>
+                      <td data-label="Trạng thái">
                         <span className={`status-pill status-${order.order_status}`}>
                           {statusLabels[order.order_status] ?? order.order_status}
                         </span>
@@ -376,14 +391,14 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                             In
                           </button>
 
-                          {canAdvance && nextStatus && (
+                          {nextStatus && (
                             <button
                               type="button"
                               className="admin-button advance-btn"
                               disabled={busy}
                               onClick={() => void updateOrderStatus(order._id, nextStatus)}
                             >
-                              → {nextStatus === "completed" && order.payment_method === "COD" ? "Hoàn thành · đã thu COD" : statusLabels[nextStatus]}
+                              {actionLabels[nextStatus]}
                             </button>
                           )}
 
@@ -435,6 +450,20 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                   </p>
                   <p>📞 {selectedOrder.receiver_phone}</p>
                   <p>📍 {selectedOrder.shipping_address}</p>
+                  <p>Đặt hàng · {formatOrderDate(selectedOrder.created_at)}</p>
+                  <p>Xác nhận · {formatOrderDate(selectedOrder.confirmed_at)}</p>
+                  <p>Chuẩn bị · {formatOrderDate(selectedOrder.prepared_at)}</p>
+                  <p>Bàn giao VC · {formatOrderDate(selectedOrder.shipped_at)}</p>
+                  <p>Giao thành công · {formatOrderDate(selectedOrder.delivered_at)}</p>
+                  <p>Ghi nhận thu tiền · {formatOrderDate(selectedOrder.paid_at)}</p>
+                  <p>Hoàn thành · {formatOrderDate(selectedOrder.completed_at)}</p>
+                  {selectedOrder.cancelled_at && <p>Hủy đơn · {formatOrderDate(selectedOrder.cancelled_at)}</p>}
+                  {selectedOrder.order_status === "delivered" && selectedOrder.payment_status !== "success" && (
+                    <p className="admin-alert" role="status">Đơn đã giao thành công nhưng chưa xác nhận thu đủ COD. Cần xác nhận thu tiền trước khi hoàn thành.</p>
+                  )}
+                  {selectedOrder.order_status === "cancelled" && selectedOrder.payment_status === "success" && (
+                    <p className="admin-alert" role="status">Đơn đã hủy nhưng đã thu tiền. Cần đối soát và ghi nhận chứng từ hoàn tiền cho khách.</p>
+                  )}
                   {selectedOrder.note && <p>📝 Ghi chú: {selectedOrder.note}</p>}
                 </div>
 
@@ -554,9 +583,7 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                 In phiếu đơn hàng
               </button>
 
-              {selectedOrder.order_status in nextOrderStatus &&
-                (selectedOrder.payment_method === "COD" ||
-                  selectedOrder.payment_status === "success") && (
+              {nextAction(selectedOrder) && (
                   <button
                     type="button"
                     className="admin-button advance-btn"
@@ -564,27 +591,15 @@ export default function AdminOrders({ request, paginatedRequest, isAdmin, queue,
                     onClick={() =>
                       void updateOrderStatus(
                         selectedOrder._id,
-                        nextOrderStatus[
-                          selectedOrder.order_status as keyof typeof nextOrderStatus
-                        ],
+                        nextAction(selectedOrder)!,
                       )
                     }
                   >
-                    Chuyển sang &quot;
-                    {
-                      statusLabels[
-                        nextOrderStatus[
-                          selectedOrder.order_status as keyof typeof nextOrderStatus
-                        ]
-                      ]
-                    }
-                    &quot;
-                    {selectedOrder.order_status === "shipping" && selectedOrder.payment_method === "COD" && " và xác nhận đã thu tiền COD"}
+                    {actionLabels[nextAction(selectedOrder)!]}
                   </button>
                 )}
 
-              {(isAdmin || (selectedOrder.payment_status !== "success" && selectedOrder.payment_method !== "PayOS")) && (selectedOrder.order_status === "pending" ||
-                selectedOrder.order_status === "processing") && (
+              {(isAdmin || (selectedOrder.payment_status !== "success" && selectedOrder.payment_method !== "PayOS")) && ["pending","processing","preparing"].includes(selectedOrder.order_status) && (
                 <button
                   type="button"
                   className="danger-btn"

@@ -4,8 +4,10 @@ import Setting from "../models/settingModel.js";
 
 type CollectionVideos = {
   newArrivals?: string;
+  newArrivals2?: string;
   featured?: string;
   sale?: string;
+  sale2?: string;
 };
 type Hero = {
   title: string;
@@ -14,6 +16,7 @@ type Hero = {
   ctaLabel: string;
   ctaHref: string;
   image: string;
+  image2?: string;
   collectionVideos?: CollectionVideos;
 };
 type Content = { revision: number; hero: Hero | null };
@@ -55,17 +58,22 @@ function parseHero(value: unknown): Hero | null {
   if (!BANNER_MEDIA_PATTERN.test(image)) {
     throw new AppError("Chọn ảnh/video banner có sẵn hoặc tải ảnh (JPG/PNG/WebP) / video ngắn (MP4/WebM/MOV) lên.", 400);
   }
+  const image2 = parseOptionalMedia(input.image2, "banner đầu trang 2");
   const rawVideos = input.collectionVideos;
   let collectionVideos: CollectionVideos | undefined;
   if (rawVideos && typeof rawVideos === "object" && !Array.isArray(rawVideos)) {
     const map = rawVideos as Record<string, unknown>;
     const parsed: CollectionVideos = {};
-    const newArrivals = parseOptionalMedia(map.newArrivals, "banner Sản phẩm mới");
+    const newArrivals = parseOptionalMedia(map.newArrivals, "banner Sản phẩm 1");
+    const newArrivals2 = parseOptionalMedia(map.newArrivals2, "banner Sản phẩm 2");
     const featured = parseOptionalMedia(map.featured, "banner Sản phẩm nổi bật");
-    const sale = parseOptionalMedia(map.sale, "banner Đang ưu đãi");
+    const sale = parseOptionalMedia(map.sale, "banner Đang ưu đãi 1");
+    const sale2 = parseOptionalMedia(map.sale2, "banner Đang ưu đãi 2");
     if (newArrivals) parsed.newArrivals = newArrivals;
+    if (newArrivals2) parsed.newArrivals2 = newArrivals2;
     if (featured) parsed.featured = featured;
     if (sale) parsed.sale = sale;
+    if (sale2) parsed.sale2 = sale2;
     if (Object.keys(parsed).length > 0) collectionVideos = parsed;
   }
   return {
@@ -75,6 +83,7 @@ function parseHero(value: unknown): Hero | null {
     ctaLabel: field("ctaLabel", "tên nút", 40),
     ctaHref,
     image,
+    ...(image2 ? { image2 } : {}),
     ...(collectionVideos ? { collectionVideos } : {}),
   };
 }

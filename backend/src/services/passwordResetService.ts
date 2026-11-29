@@ -46,16 +46,21 @@ async function limit(scope: string, identifier: string, max: number, periodMs: n
 export class PasswordResetService {
   static async request(emailInput: unknown, ip: string) {
     const email = normalizeEmail(emailInput);
-    getEmailConfig();
     await limit("request-ip", ip, 30, 15 * 60_000);
+    const user = await User.findOne({ email, is_blocked: { $ne: true } }).select("+password +google_sub");
+    if (!user) throw new AppError("Không tìm thấy tài khoản.", 404);
+    if (user.auth_provider === "google" || Boolean(user.google_sub) || !user.password) {
+      throw new AppError(
+        "Tài khoản này đăng nhập bằng Google nên không hỗ trợ quên mật khẩu. Vui lòng chọn \"Tiếp tục với Google\" ở trang đăng nhập.",
+        400,
+      );
+    }
+    getEmailConfig();
     await limit("request-email", email, 5, 60 * 60_000);
     const now = new Date();
     const id = digest(`email:${email}`);
     const requestId = randomBytes(32).toString("hex");
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    const user = await User.findOne({
-      email, is_blocked: { $ne: true },
-    });
     try {
       await PasswordReset.findOneAndUpdate({
         _id: id,
@@ -64,8 +69,8 @@ export class PasswordResetService {
         $set: {
           request_id: requestId,
           code_hash: digest(`otp:${email}:${requestId}:${code}`),
-          user_id: user?._id ?? null,
-          session_version: user?.session_version ?? 0,
+          user_id: user._id,
+          session_version: user.session_version ?? 0,
           attempts: 0,
           requested_at: now,
           expires_at: new Date(now.getTime() + lifetimeMs),
@@ -78,18 +83,17 @@ export class PasswordResetService {
       throw error;
     }
 
-    if (user) {
-      // Gửi email ngoài thời gian phản hồi HTTP để tránh lộ tài khoản qua tốc độ SMTP.
-      void EmailService.sendPasswordResetCode(email, code).catch(async () => {
-        await PasswordReset.deleteOne({ _id: id, request_id: requestId }).catch(() => undefined);
-        console.error("Không thể gửi email khôi phục mật khẩu. Kiểm tra cấu hình SMTP.");
-      });
+    try {
+      await EmailService.sendPasswordResetCode(email, code);
+    } catch {
+      await PasswordReset.deleteOne({ _id: id, request_id: requestId });
+      throw new AppError("Chưa gửi được mã xác minh. Vui lòng thử lại.", 503);
     }
     return {
       request_id: requestId,
       expires_in: lifetimeMs / 1000,
       resend_after: resendDelayMs / 1000,
-      message: "Nếu email thuộc tài khoản có thể khôi phục, mã xác minh sẽ được gửi đến hộp thư. Vui lòng kiểm tra cả thư rác.",
+      message: "Đã gửi mã xác minh. Vui lòng kiểm tra hộp thư và thư rác.",
     };
   }
 
@@ -121,6 +125,9 @@ export class PasswordResetService {
       const updated = await User.updateOne({
         _id: challenge.user_id,
         email,
+        auth_provider: { $ne: "google" },
+        google_sub: { $in: [null, ""] },
+        password: { $exists: true, $nin: [null, ""] },
         is_blocked: { $ne: true },
         $expr: { $eq: [{ $ifNull: ["$session_version", 0] }, challenge.session_version] },
       }, { $set: { password }, $inc: { session_version: 1 } }, { session });

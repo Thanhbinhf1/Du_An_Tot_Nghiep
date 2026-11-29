@@ -6,11 +6,13 @@ import mongoose from "mongoose";
 import Product from "../models/productModel.js";
 
 
+import Category from "../models/categoryModel.js";
+import Brand from "../models/brandModel.js";
 import ProductImage from "../models/productImageModel.js";
 import ProductVariant from "../models/productVariantModel.js";
 import ProductComment from "../models/productCommentModel.js";
 import { productAudiences } from "../services/catalogAudience.js";
-import { literalSearch, readPagination } from "../services/listQuery.js";
+import { catalogSearchPattern, literalSearch, readPagination } from "../services/listQuery.js";
 
 // GET /api/products/admin - Dữ liệu quản trị, gồm cả sản phẩm đã tắt.
 export const getAdminProducts = async (req: Request, res: Response, next: NextFunction) => {
@@ -81,12 +83,16 @@ export const getProducts = async (
       filter.is_featured = true;
     }
 
-    const keyword = literalSearch(req.query.keyword);
+    const keyword = catalogSearchPattern(req.query.keyword);
     if (keyword) {
-      filter.name = {
-        $regex: keyword,
-        $options: "i",
-      };
+      const match = { $regex: keyword, $options: "i" };
+      const [categories, brands, variantProducts] = await Promise.all([
+        Category.distinct("_id", { name: match }),
+        Brand.distinct("_id", { name: match }),
+        ProductVariant.distinct("product_id", { status: true, $or: [{ sku: match }, { color: match }] }),
+      ]);
+      filter.$or = [{ name: match }, { product_code: match }, { category_id: { $in: categories } },
+        { brand_id: { $in: brands } }, { _id: { $in: variantProducts } }];
     }
 
     const [products, total] = await Promise.all([

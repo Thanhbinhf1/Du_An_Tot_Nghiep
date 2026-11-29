@@ -358,3 +358,16 @@
     .admin-shell .admin-fulfillment-nav { gap: 5px; }
   }
 }
+
+@media (max-width: 760px) {
+  .admin-shell .admin-orders-page { min-width: 0; }
+  .admin-shell .admin-order-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .admin-shell .admin-order-tabs button { flex: none; }
+  .admin-shell .admin-orders-table { display: block; min-width: 0; }
+  .admin-shell .admin-orders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-shell .admin-orders-table tbody { display: block; }
+  .admin-shell .admin-orders-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--admin-line); }
+  .admin-shell .admin-orders-table td { min-width: 0; padding: 7px; overflow-wrap: anywhere; }
+  .admin-shell .admin-orders-table td:last-child { grid-column: 1 / -1; }
+  .admin-shell .admin-orders-table td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--admin-muted); }
+}

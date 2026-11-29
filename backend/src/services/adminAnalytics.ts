@@ -5,7 +5,7 @@ import ProductVariant from "../models/productVariantModel.js";
 import Product from "../models/productModel.js";
 
 export const recognizedOrder = { order_status: "completed", payment_status: "success" };
-export const completionDate = { $ifNull: ["$completed_at", "$updated_at"] };
+export const completionDate = "$completed_at";
 
 // Bán chạy chỉ tính số lượng đã giao và thu tiền, trong 30 ngày; không tính đơn đặt/hủy/hoàn.
 export async function deliveredSales(now = new Date(), variantIds?: unknown[]) {
@@ -14,7 +14,7 @@ export async function deliveredSales(now = new Date(), variantIds?: unknown[]) {
     ...(variantIds ? [{ $match: { product_variant_id: { $in: variantIds } } }] : []),
     { $lookup: { from: Order.collection.name, localField: "order_id", foreignField: "_id", as: "order" } },
     { $unwind: "$order" },
-    { $match: { "order.order_status": "completed", "order.payment_status": "success", $expr: { $gte: [{ $ifNull: ["$order.completed_at", "$order.updated_at"] }, since] } } },
+    { $match: { "order.order_status": "completed", "order.payment_status": "success", "order.completed_at": { $gte: since, $lte: now } } },
     { $lookup: { from: ProductVariant.collection.name, localField: "product_variant_id", foreignField: "_id", as: "variant" } },
     { $set: { resolved_product: { $ifNull: ["$product_id", { $ifNull: [{ $first: "$variant.product_id" }, "$storefront_product_id"] }] } } },
     { $group: {

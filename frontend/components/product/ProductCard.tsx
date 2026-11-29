@@ -12,9 +12,11 @@ export default function ProductCard({ product, recommendedSize }: { product: Pro
   const { ids, toggle, loading, busy } = useWishlist();
   const isFavorite = ids.includes(product.id);
   const [chosenColor, setChosenColor] = useState("");
+  const [hoveredColor, setHoveredColor] = useState("");
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const colors = [...new Set(product.variants?.map((variant) => variant.color).filter(Boolean) ?? [])];
-  const activeColor = colors.includes(chosenColor) ? chosenColor : "";
+  const selectedColor = colors.includes(chosenColor) ? chosenColor : "";
+  const activeColor = hoveredColor && colors.includes(hoveredColor) ? hoveredColor : selectedColor;
   const colorVariants = product.variants?.filter((variant) => variant.color === activeColor) ?? [];
   const availableVariants = colorVariants.filter((variant) => variant.stock_quantity > 0);
   const pricedVariants = availableVariants.length ? availableVariants : colorVariants;
@@ -28,7 +30,7 @@ export default function ProductCard({ product, recommendedSize }: { product: Pro
     image.color?.trim().toLocaleLowerCase("vi") === activeColor.trim().toLocaleLowerCase("vi"),
   )?.url : undefined;
   const neutralImage = product.images?.find((image) => !image.color)?.url;
-  const image = (activeColor ? [colorImage, neutralImage] : [product.image, neutralImage]).find((url) => url && !failedImages.includes(url));
+  const image = (activeColor ? [colorImage, neutralImage, product.image] : [product.image, neutralImage]).find((url) => url && !failedImages.includes(url));
   const selection = new URLSearchParams();
   if (activeColor) selection.set("color", activeColor);
   if (recommendedSize) selection.set("size", recommendedSize);
@@ -57,11 +59,20 @@ export default function ProductCard({ product, recommendedSize }: { product: Pro
       </div>
 
       <div className="product-card-actions">
-        <div className="card-swatches" role={colors.length ? "group" : undefined} aria-label={colors.length ? "Màu sản phẩm" : undefined}>
+        <div
+          className="card-swatches"
+          role={colors.length ? "group" : undefined}
+          aria-label={colors.length ? "Màu sản phẩm" : undefined}
+          onMouseLeave={() => setHoveredColor("")}
+        >
           {colors.slice(0, 6).map((name) => {
             const swatch = getColorSwatch(name);
             return <button key={name} type="button" className="card-swatch" aria-label={name}
-              title={name} aria-pressed={name === activeColor} onClick={() => setChosenColor(name)}>
+              title={name} aria-pressed={name === activeColor}
+              onMouseEnter={() => setHoveredColor(name)}
+              onFocus={() => setHoveredColor(name)}
+              onBlur={() => setHoveredColor("")}
+              onClick={() => setChosenColor(name)}>
                 <span style={swatch ? { backgroundColor: swatch } : undefined} />
               </button>;
           })}

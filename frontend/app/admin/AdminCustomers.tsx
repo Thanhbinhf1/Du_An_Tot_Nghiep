@@ -1,4 +1,5 @@
 "use client";
+import { formatOrderDate } from "@/lib/order-date";
 import { useEffect, useState, type FormEvent } from "react";
 import type { AdminRequest, AdminPaginatedRequest } from "./ProductVariantsManager";
 import type { ApiPagination } from "@/lib/api";
@@ -120,7 +121,7 @@ function CustomerHistory({ customer, paginatedRequest, onClose }: { customer: Cu
     return () => controller.abort();
   }, [customer._id, page, paginatedRequest]);
   return <div className="admin-modal-backdrop"><section className="admin-modal large-modal" role="dialog" aria-modal="true" aria-label="Lịch sử mua hàng"><div className="admin-toolbar"><h2>Lịch sử mua · {customer.name}</h2><button onClick={onClose}>Đóng</button></div><p>{customer.orderCount} đơn · {customer.refusalCount} đơn từng từ chối nhận · Chi tiêu đã giao {money(customer.totalSpent)}</p>{error && <p role="alert">{error}</p>}
-    {orders.map((order) => <article className="admin-history-card" key={order._id}><h3>#{order._id.slice(-8).toUpperCase()} · {orderStatusText[order.order_status]}</h3><p>{new Date(order.created_at).toLocaleString("vi-VN")} · {money(order.final_amount)} · {paymentStatusText[order.payment_status]}</p><ul>{order.items.map((item, i) => <li key={i}>{item.product_name} · {item.color} / {item.size} · {item.sku} · SL {item.quantity}</li>)}</ul>{order.delivery_incidents?.map((incident, i) => <p key={i} className="admin-alert">{deliveryReasons[incident.reason] ?? incident.reason} · {new Date(incident.at).toLocaleString("vi-VN")}: {incident.note}</p>)}</article>)}
+    {orders.map((order) => <article className="admin-history-card" key={order._id}><h3>#{order._id.slice(-8).toUpperCase()} · {orderStatusText[order.order_status]}</h3><p>{formatOrderDate(order.created_at)} · {money(order.final_amount)} · {paymentStatusText[order.payment_status]}</p><ul>{order.items.map((item, i) => <li key={i}>{item.product_name} · {item.color} / {item.size} · {item.sku} · SL {item.quantity}</li>)}</ul>{order.delivery_incidents?.map((incident, i) => <p key={i} className="admin-alert">{deliveryReasons[incident.reason] ?? incident.reason} · {formatOrderDate(incident.at)}: {incident.note}</p>)}</article>)}
     {!loading && !orders.length && <p>Khách chưa có đơn hàng.</p>}<AdminPagination page={page} pagination={pagination} loading={loading} onPage={(n) => { setPage(n); setLoading(true); }}/>
   </section></div>;
 }

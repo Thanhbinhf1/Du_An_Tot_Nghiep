@@ -27,8 +27,10 @@ const textInputs = [
 ] as const;
 
 const collectionBannerSlots: Array<{ key: CollectionBannerKey; label: string }> = [
-  { key: "newArrivals", label: "Banner Sản phẩm" },
-  { key: "sale", label: "Banner Đang ưu đãi" },
+  { key: "newArrivals", label: "Banner Sản phẩm 1" },
+  { key: "newArrivals2", label: "Banner Sản phẩm 2" },
+  { key: "sale", label: "Banner Đang ưu đãi 1" },
+  { key: "sale2", label: "Banner Đang ưu đãi 2" },
 ];
 
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -80,7 +82,7 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
     finally { writing.current = false; setBusy(false); }
   }
 
-  async function uploadMedia(file: File | undefined, target: "hero" | CollectionBannerKey) {
+  async function uploadMedia(file: File | undefined, target: "hero" | "hero2" | CollectionBannerKey) {
     if (!file || writing.current) return;
     const isVideo = ACCEPTED_VIDEO_TYPES.includes(file.type);
     const isImage = ACCEPTED_IMAGE_TYPES.includes(file.type);
@@ -107,6 +109,8 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
       const result = await request<{ url: string }>(endpoint, { method: "POST", body });
       if (target === "hero") {
         setDraft((current) => ({ ...current, image: result.url }));
+      } else if (target === "hero2") {
+        setDraft((current) => ({ ...current, image2: result.url }));
       } else {
         setDraft((current) => ({
           ...current,
@@ -219,7 +223,7 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
                     />
                   </label>
                   <label>
-                    Ảnh / Video nền banner chính
+                    Ảnh / Video nền banner chính 1
                     <select value={draft.image} onChange={(event) => setDraft({ ...draft, image: event.target.value })}>
                       {!assets.some((item) => item.image === draft.image) && (
                         <option value={draft.image}>
@@ -232,7 +236,7 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
                     </select>
                   </label>
                   <label>
-                    Tải ảnh hoặc video ngắn (MP4/WebM/MOV, ≤25MB)
+                    Tải ảnh hoặc video banner chính 1 (MP4/WebM/MOV, ≤25MB)
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
@@ -243,10 +247,58 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
                       }}
                     />
                   </label>
+                  <div className="wide" style={{ display: "grid", gap: "8px", padding: "12px", border: "1px solid #e5e5e5", borderRadius: "6px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <strong>Banner chính 2 (tùy chọn — Ảnh hoặc Video ngắn)</strong>
+                      {draft.image2 && (
+                        <button
+                          type="button"
+                          className="admin-inline-button"
+                          onClick={() => setDraft((current) => {
+                            const next = { ...current };
+                            delete next.image2;
+                            return next;
+                          })}
+                        >
+                          Xóa banner 2
+                        </button>
+                      )}
+                    </div>
+                    {draft.image2 && (
+                      <div style={{ position: "relative", height: "120px", borderRadius: "4px", overflow: "hidden", background: "#111" }}>
+                        {isVideoMediaUrl(draft.image2) ? (
+                          <video
+                            src={resolveProductImage(draft.image2)}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                          />
+                        ) : (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={resolveProductImage(draft.image2)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                        )}
+                      </div>
+                    )}
+                    <label style={{ display: "grid", gap: "4px" }}>
+                      <span style={{ fontSize: "12px", color: "#555" }}>Chọn ảnh (JPG/PNG/WebP ≤5MB) hoặc video ngắn (MP4/WebM/MOV ≤25MB)</span>
+                      <input
+                        type="file"
+                        aria-label="Tải ảnh hoặc video cho Banner chính 2"
+                        accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          void uploadMedia(file, "hero2");
+                        }}
+                      />
+                    </label>
+                  </div>
                 </fieldset>
 
                 <fieldset className="admin-form variant-fieldset" disabled={busy}>
-                  <legend>Banner video ngắn cho các nhóm sản phẩm (Trang chủ)</legend>
+                  <legend>Banner ảnh / video ngắn cho các nhóm sản phẩm (mỗi khu vực 2 banner)</legend>
                   {collectionBannerSlots.map(({ key, label }) => {
                     const currentMedia = draft.collectionVideos?.[key];
                     return (
@@ -276,16 +328,19 @@ export default function AdminBanners({ request }: { request: AdminRequest }) {
                             )}
                           </div>
                         )}
-                        <input
-                          type="file"
-                          aria-label={`Tải video hoặc ảnh cho ${label}`}
-                          accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            void uploadMedia(file, key);
-                          }}
-                        />
+                        <label style={{ display: "grid", gap: "4px" }}>
+                          <span style={{ fontSize: "12px", color: "#555" }}>Chọn ảnh (JPG/PNG/WebP ≤5MB) hoặc video ngắn (MP4/WebM/MOV ≤25MB)</span>
+                          <input
+                            type="file"
+                            aria-label={`Tải video hoặc ảnh cho ${label}`}
+                            accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp"
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              event.target.value = "";
+                              void uploadMedia(file, key);
+                            }}
+                          />
+                        </label>
                       </div>
                     );
                   })}

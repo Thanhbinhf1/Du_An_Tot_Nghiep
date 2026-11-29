@@ -2,9 +2,12 @@ import mongoose from "mongoose";
 import Order from "../models/orderModel.js";
 import Payment from "../models/paymentModel.js";
 
+import History from "../models/orderStatusHistoryModel.js";
+
 type SettlementResult = "confirmed" | "already_confirmed" | "conflict";
 
 export async function confirmVNPaySuccess(input: {
+  eventAt?: Date;
   txnRef: string;
   transactionNo: string;
   amount: string;
@@ -44,32 +47,29 @@ export async function confirmVNPaySuccess(input: {
     // Giao dịch đã được ghi nhận thành công trước đó
     if (
       payment.status === "success" &&
-      order.payment_status === "success" &&
+      ["success", "refunded"].includes(order.payment_status) &&
       order.transaction_id === input.transactionNo
     ) {
       return "already_confirmed";
     }
 
-    // Không xác nhận trạng thái đã thay đổi hoặc đơn đã hủy
-    if (
-      payment.status !== "pending" ||
-      order.payment_status !== "pending" ||
-      order.order_status !== "pending"
-    ) {
-      return "conflict";
-    }
+    const waiting = order.order_status === "pending" && order.payment_status === "pending" && payment.status === "pending";
+    const late = order.order_status === "cancelled" && order.payment_status === payment.status && ["pending", "failed"].includes(payment.status);
+    if (!waiting && !late) return "conflict";
+    const receivedAt = new Date();
 
     const updatedOrder = await Order.findOneAndUpdate(
       {
         _id: order._id,
         payment_method: "VNPay",
-        payment_status: "pending",
-        order_status: "pending",
+        payment_status: order.payment_status,
+        order_status: order.order_status,
       },
       {
         $set: {
           payment_status: "success",
           transaction_id: input.transactionNo,
+          paid_at: receivedAt,
         },
       },
       {
@@ -87,12 +87,13 @@ export async function confirmVNPaySuccess(input: {
       {
         _id: payment._id,
         payment_method: "VNPay",
-        status: "pending",
+        status: payment.status,
       },
       {
         $set: {
           status: "success",
-          paid_at: new Date(),
+          ...(input.eventAt && { provider_event_at: input.eventAt }),
+          paid_at: receivedAt,
         },
       },
       {
@@ -107,6 +108,8 @@ export async function confirmVNPaySuccess(input: {
       throw new Error("Payment state conflict");
     }
 
+    await History.create([{ order_id: order._id, status: order.order_status,
+      note: late ? "VNPay xác nhận thu tiền sau hủy · chờ hoàn tiền." : "VNPay xác nhận đã thu tiền." }], { session });
     return "confirmed";
   });
 }

@@ -17,6 +17,7 @@ type Data = {
   slowProducts: Goods[];
   restockRecommendations: Advice[];
   lowStockAlerts: Advice[];
+  dailyEvents?: { _id: string; placed: number; completed: number; collected: number; refunded: number }[];
   dailyRevenue?: (Omit<Point, "label"> & { date: string })[];
   monthlyRevenue: Point[];
   ordersByStatus: Record<string, number>;
@@ -157,11 +158,19 @@ export default function AdminDashboard({ request, onNavigate, mode }: { request:
 
   useEffect(() => {
     const controller = new AbortController();
-    request<Data>("/admin/dashboard", { signal: controller.signal })
+    let timer: number;
+    function load() { void request<Data>("/admin/dashboard", { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) { setData(result); setError(""); } })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Không tải được tổng quan."); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          timer = window.setTimeout(load, 15000);
+        }
+      });
+    }
+    load();
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [request, revision]);
 
   function refresh() { setError(""); setLoading(true); setRevision((value) => value + 1); }
@@ -185,6 +194,10 @@ export default function AdminDashboard({ request, onNavigate, mode }: { request:
     </div>
     {error && <AdminFeedback kind="error" message={error} onRetry={refresh} />}
     {!workOnly && <>
+      {reportsOnly && <section className="admin-panel"><h2>Đặt đơn, hoàn thành và dòng tiền theo ngày Việt Nam</h2>
+        <table className="admin-table"><thead><tr><th>Ngày</th><th>Đơn đặt</th><th>Hoàn thành</th><th>Đã thu</th><th>Đã hoàn</th></tr></thead>
+        <tbody>{data.dailyEvents?.map(row => <tr key={row._id}><td>{row._id}</td><td>{row.placed}</td><td>{row.completed}</td><td>{currency.format(row.collected)}</td><td>{currency.format(row.refunded)}</td></tr>)}</tbody></table>
+        <p>42 ngày gần nhất. Khoản thu và hoàn tính theo ngày hệ thống ghi nhận. Doanh thu của kỳ hoàn thành trừ các khoản đã hoàn trên đơn.</p></section>}
       <section className="admin-metric-grid" aria-label="Kết quả kinh doanh">
         {stats.map(({ label, value, note, icon, tone }) => <div className="admin-metric-card" key={label}>
           <span className={"admin-tile-icon tone-" + tone}><AdminIcon name={icon} /></span>

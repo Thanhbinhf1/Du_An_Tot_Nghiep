@@ -196,7 +196,7 @@ export function ProductSizeGuide({ id, name, activeSize, sizes }: { id: string; 
           {error ? <div role="alert" className="size-chart-empty">{error}{" "}
             <button type="button" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Thử lại</button></div>
             : chart ? <>
-              {chart.source === "category" && <p className="size-chart-source">Bảng áp dụng theo danh mục {chart.categoryName}.</p>}
+              {chart.source === "category" && <p className="size-chart-source">Bảng áp dụng theo danh mục {chart.categoryName}{chart.gender ? ` · ${chart.gender}` : ""}.</p>}
               <SizeChartTable rows={kind === "garment" ? garment : rows.filter((row) => row.fit_type === bodyFit)}
                 kind={kind} unit={unit} selectedSize={activeSize?.trim().toUpperCase()} />
             </> : <div className="size-skeleton" role="status" aria-label="Đang tải bảng kích cỡ" />}

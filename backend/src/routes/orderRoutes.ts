@@ -1,3 +1,4 @@
+import { getAfterSales, previewAfterSale, createAfterSale } from "../controllers/afterSaleController.js";
 import { Router } from "express";
 import { protect } from "../middlewares/authMiddleware.js";
 import { OrderController } from "../controllers/orderController.js";
@@ -26,6 +27,9 @@ router.get("/admin", OrderController.getAdminOrders);
 router.patch("/:id/status", OrderController.updateOrderStatus);
 
 // Chi tiết đơn của khách
+router.get("/:id/after-sales", getAfterSales);
+router.post("/:id/after-sales/quote", previewAfterSale);
+router.post("/:id/after-sales", createAfterSale);
 router.get("/:id", OrderController.getOrderById);
 
 export default router;

@@ -8,7 +8,7 @@ import ProductCard from "@/components/product/ProductCard";
 import { MeasurementGuide, MeasurementIllustration, SizeChartTable, garmentRows } from "@/components/product/SizeChart";
 import { resolveProductImage, type ApiCategory } from "@/lib/api";
 import { getAudienceName } from "@/lib/catalog-audience";
-import { bodyKeys, fieldsForFit, findSize, fits, getSizeChart, measurements, sizeRange, type Chart, type Fit, type Measurement, type SizeResult, type SizeScope } from "@/lib/size-guide";
+import { bodyKeys, fieldsForFit, findSize, fits, getSizeChart, measurements, sizeGenders, sizeRange, type Chart, type Fit, type Measurement, type SizeGender, type SizeResult, type SizeScope } from "@/lib/size-guide";
 import { useCatalogCategories } from "@/lib/useCatalogCategories";
 import { useCatalogProducts } from "@/lib/useCatalogProducts";
 import type { Product } from "@/types/product";
@@ -21,7 +21,9 @@ function SizeRoute() {
   const params = useSearchParams();
   const categoryId = params.get("categoryId") ?? "";
   const productId = params.get("productId") ?? "";
-  return <SizeAdvisor key={`${categoryId}:${productId}`} initial={{ categoryId, productId }} />;
+  const rawGender = params.get("gender") ?? "";
+  const gender = (sizeGenders.includes(rawGender as SizeGender) ? rawGender : "") as SizeGender;
+  return <SizeAdvisor key={`${categoryId}:${productId}:${gender}`} initial={{ categoryId, productId, gender }} />;
 }
 
 function SizeRecommendationHero() {
@@ -69,7 +71,10 @@ function SizeAdvisor({ initial }: { initial: SizeScope }) {
   const selectable = (catalog.categories ?? []).filter((item) =>
     !getAudienceName(item.slug) && (item._id === currentCategory || item.audiences?.length || !item.parent_id ||
       products.some((entry) => entry.categoryId === item._id)));
-  const categoryProducts = products.filter((item) => Boolean(currentCategory) && item.categoryId === currentCategory);
+  const categoryProducts = products.filter((item) =>
+    Boolean(currentCategory) && item.categoryId === currentCategory &&
+    (!scope.gender || !item.audiences?.length || item.audiences.includes(scope.gender) || item.audiences.includes("Unisex")),
+  );
   return <div className="fashion-wrap size-advisor">
     <SizeRecommendationHero />
     <SizeRecommendationStepper step={step} />
@@ -80,13 +85,22 @@ function SizeAdvisor({ initial }: { initial: SizeScope }) {
         {catalog.error && <div className="fashion-notice" role="alert">{catalog.error} <button type="button" onClick={() => window.dispatchEvent(new Event("fstyle-catalog-change"))}>Thử lại</button></div>}
         {!!selectable.length && <CategorySelector categories={selectable} active={currentCategory} onChange={(categoryId) => {
           if (scope.categoryId === categoryId && !scope.productId) return;
-          setScope({ categoryId }); setStep(1);
+          setScope({ categoryId, gender: scope.gender }); setStep(1);
         }} />}
         {!catalog.loading && !catalog.error && !selectable.length && !scope.productId && <p className="fashion-notice">Chưa có danh mục hiển thị.</p>}
+        {currentCategory && !scope.productId && <label className="size-specific-product">
+          <span>Đối tượng <small>(Nam / Nữ)</small></span>
+          <select value={scope.gender ?? ""} onChange={(event) => {
+            setScope({ categoryId: currentCategory, gender: event.target.value as SizeGender }); setStep(1);
+          }}>
+            <option value="">Tự động / Dùng chung</option>
+            {sizeGenders.filter((g) => g !== "").map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </label>}
         {currentCategory && categoryProducts.length > 0 && <label className="size-specific-product">
           <span>Sản phẩm <small>(không bắt buộc)</small></span>
           <select value={scope.productId ?? ""} onChange={(event) => {
-            setScope({ categoryId: currentCategory, productId: event.target.value }); setStep(1);
+            setScope({ categoryId: currentCategory, productId: event.target.value, gender: scope.gender }); setStep(1);
           }}>
             <option value="">Dùng bảng kích cỡ danh mục</option>
             {categoryProducts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -94,7 +108,7 @@ function SizeAdvisor({ initial }: { initial: SizeScope }) {
         </label>}
         {scope.productId && currentProduct && !categoryProducts.length && <p className="size-chart-source">{currentProduct.name}</p>}
       </section>
-      <SizeConsultation key={`${scope.categoryId ?? ""}:${scope.productId ?? ""}`} scope={scope} products={products}
+      <SizeConsultation key={`${scope.categoryId ?? ""}:${scope.productId ?? ""}:${scope.gender ?? ""}`} scope={scope} products={products}
         productsLoading={productsLoading} productsError={productsError} setStep={setStep} />
     </div>
   </div>;
@@ -211,7 +225,7 @@ function SizeConsultation({ scope, products, productsLoading, productsError, set
       </div>}
       {chart && <form ref={form} onSubmit={(event) => void submit(event)}>
         <fieldset disabled={loading} className="size-form-fieldset">
-          {chart.name && <p className="size-chart-source">{chart.source === "product" ? "Bảng riêng" : chart.source === "category" ? "Bảng theo danh mục" : "Đang xem"} · {chart.name}</p>}
+          {chart.name && <p className="size-chart-source">{chart.source === "product" ? "Bảng riêng" : chart.source === "category" ? "Bảng theo danh mục" : "Đang xem"} · {chart.name}{chart.gender ? ` (${chart.gender})` : ""}</p>}
           {chart.rows.length > 0 && <FitPreferenceSelector value={fit} onChange={(next) => { setFit(next); clearResult(); }} />}
           {fields.length ? <MeasurementForm fields={fields} values={values} onChange={(key, value) => {
             setValues((previous) => ({ ...previous, [key]: value })); clearResult();

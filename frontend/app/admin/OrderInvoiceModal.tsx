@@ -1,5 +1,6 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
 import { useEffect, useState } from "react";
 import type { AdminRequest } from "./ProductVariantsManager";
 import { orderStatusText, paymentMethodText, paymentStatusText, type PaymentMethod } from "@/lib/order-api";
@@ -34,6 +35,13 @@ export type FullAdminOrder = {
   transaction_id?: string;
   note?: string;
   created_at: string;
+  prepared_at?: string;
+  shipped_at?: string;
+  delivered_at?: string;
+  paid_at?: string;
+  cancelled_at?: string;
+  completed_at?: string;
+  confirmed_at?: string;
   items: OrderItem[];
 };
 
@@ -58,7 +66,7 @@ export default function OrderInvoiceModal({
     return () => controller.abort();
   }, [request, revision]);
   const collectCOD = order.payment_method === "COD" && order.payment_status === "pending"
-    && ["pending", "processing", "shipping"].includes(order.order_status);
+    && ["pending", "processing", "preparing", "shipping"].includes(order.order_status);
   const formatPrice = (value: number) =>
     `${new Intl.NumberFormat("vi-VN").format(value)} đ`;
 
@@ -113,7 +121,7 @@ export default function OrderInvoiceModal({
               </p>
               <p>
                 Ngày đặt:{" "}
-                {new Date(order.created_at).toLocaleString("vi-VN")}
+                {formatOrderDate(order.created_at)}
               </p>
               <p>
                 PTTT: <strong>{paymentMethodText[order.payment_method]}</strong> ({paymentStatusText[order.payment_status]})

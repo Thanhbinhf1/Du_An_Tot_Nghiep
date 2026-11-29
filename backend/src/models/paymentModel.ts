@@ -14,6 +14,7 @@ export interface IPayment extends Document {
   sepay_checked_at?: Date;
   status: "pending" | "success" | "failed";
   payment_url: string;
+  provider_event_at?: Date;
   paid_at?: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -42,6 +43,7 @@ const paymentSchema = new Schema<IPayment>(
     },
     // FIX: Không required nữa, mặc định rỗng cho BankTransfer
     payment_url: { type: String, default: "" },
+    provider_event_at: Date,
     paid_at: { type: Date, default: null },
   },
   { autoIndex: false, timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },

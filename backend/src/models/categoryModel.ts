@@ -10,6 +10,7 @@ export interface ICategory extends Document {
   previous_slugs?: string[];
   image?: string;
   description: string;
+  audiences?: string[];
   status: boolean;
   created_at: Date;
   updated_at: Date;
@@ -43,6 +44,11 @@ const categorySchema = new Schema<ICategory>(
     },
     previous_slugs: { type: [String], default: undefined },
     description: { type: String, default: "", trim: true },
+    audiences: {
+      type: [String],
+      enum: ["nam", "nu", "tre-em", "em-be"],
+      default: [],
+    },
     status: {
       type: Boolean,
       default: true, // Mặc định tạo ra là hiển thị

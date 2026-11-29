@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { API_BASE_URL, mapApiProduct, readApiEnvelope, type ApiProduct } from "@/lib/api";
 import type { Product } from "@/types/product";
 
-export function useCatalogProducts() {
-  const [result, setResult] = useState<{ products: Product[]; error: string }>();
+export function useCatalogProducts(keyword = "") {
+  const [result, setResult] = useState<{ keyword: string; products: Product[]; error: string }>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -15,7 +15,8 @@ export function useCatalogProducts() {
       let page = 1;
       let totalPages: number;
       do {
-        const response = await fetch(`${API_BASE_URL}/products?view=storefront&limit=100&page=${page}`, {
+        const params = new URLSearchParams({ view: "storefront", limit: "100", page: String(page), keyword });
+        const response = await fetch(`${API_BASE_URL}/products?${params}`, {
           signal: controller.signal,
           cache: "no-store",
         });
@@ -24,16 +25,17 @@ export function useCatalogProducts() {
         totalPages = pagination?.totalPages ?? 1;
         page += 1;
       } while (page <= totalPages);
-      if (!controller.signal.aborted) setResult({ products, error: "" });
+      if (!controller.signal.aborted) setResult({ keyword, products, error: "" });
     }
 
-    void loadProducts().catch((cause: unknown) => {
+    const timer = window.setTimeout(() => void loadProducts().catch((cause: unknown) => {
       if (!controller.signal.aborted) {
-        setResult({ products: [], error: cause instanceof Error ? cause.message : "Không thể tải sản phẩm." });
+        setResult({ keyword, products: [], error: cause instanceof Error ? cause.message : "Không thể tải sản phẩm." });
       }
-    });
-    return () => controller.abort();
-  }, []);
+    }), keyword ? 200 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [keyword]);
 
-  return { products: result?.products ?? [], error: result?.error ?? "", loading: !result };
+  const current = result?.keyword === keyword ? result : undefined;
+  return { products: current?.products ?? [], error: current?.error ?? "", loading: !current };
 }

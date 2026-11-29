@@ -1,5 +1,7 @@
 "use client";
 
+import { formatOrderDate } from "@/lib/order-date";
+
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -18,14 +20,16 @@ import { createOnlineCheckout } from "@/lib/online-checkout";
 
 const steps = [
   { key: "pending", label: "Chờ xác nhận" },
-  { key: "processing", label: "Đang chuẩn bị" },
+  { key: "processing", label: "Đã xác nhận" },
+  { key: "preparing", label: "Đang chuẩn bị" },
   { key: "shipping", label: "Đang giao hàng" },
+  { key: "delivered", label: "Đã giao" },
   { key: "completed", label: "Hoàn thành" },
 ];
 
 export default function OrderDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { token, account, isHydrated } = useDemoAuth();
+  const { token, isHydrated } = useDemoAuth();
   if (!isHydrated) return <div className="container" style={{ padding: 40 }}><p role="status">Đang kiểm tra đăng nhập...</p></div>;
   if (!token) {
     return (
@@ -36,10 +40,10 @@ export default function OrderDetailsPage() {
       </section>
     );
   }
-  return <OrderDetails key={`${id}:${token}`} id={id} token={token} userEmail={account} />;
+  return <OrderDetails key={`${id}:${token}`} id={id} token={token} />;
 }
 
-function OrderDetails({ id, token, userEmail }: { id: string; token: string; userEmail?: string }) {
+function OrderDetails({ id, token }: { id: string; token: string }) {
   const router = useRouter();
   const [order, setOrder] = useState<BackendOrderDetail>();
   const [error, setError] = useState("");
@@ -121,12 +125,17 @@ function OrderDetails({ id, token, userEmail }: { id: string; token: string; use
           {/* TIẾN TRÌNH ĐƠN HÀNG (TIMELINE TRACKING) */}
           <div className="panel tracking-card" style={{ padding: 24, background: "#fff", border: "1px solid #e0e0e0" }}>
             <h2 style={{ fontSize: 16, margin: "0 0 16px" }}>Tiến trình đơn hàng</h2>
+            <p>Ngày đặt · {formatOrderDate(order.created_at)}</p>
+            <p>Ngày xác nhận · {formatOrderDate(order.confirmed_at)}</p>
+            <p>Ngày giao · {formatOrderDate(order.delivered_at)}</p>
+            <p>Ngày ghi nhận thu tiền · {formatOrderDate(order.paid_at)}</p>
+            <p>Ngày hoàn thành · {formatOrderDate(order.completed_at)}</p>
             {["cancelled", "delivery_failed", "returning", "returned"].includes(order.order_status) ? (
               <div style={{ padding: 14, background: "#fff1f0", color: "#b42318", borderRadius: 4, fontWeight: 600 }}>
                 {orderStatusText[order.order_status]}. {order.order_status === "delivery_failed" ? "Shop sẽ liên hệ để thống nhất giao lại hoặc hoàn hàng." : order.order_status === "returning" ? "Đơn đang được chuyển về shop để kiểm tra." : order.order_status === "returned" ? "Shop đã nhận và kiểm tra hàng hoàn; khoản hoàn tiền (nếu có) sẽ được đối soát riêng." : "Đơn hàng đã dừng xử lý."}
               </div>
             ) : (
-              <div className="tracking-steps" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+              <div className="tracking-steps" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 }}>
                 {steps.map((step, index) => {
                   const isDone = index <= currentStepIndex;
                   return (
@@ -194,7 +203,20 @@ function OrderDetails({ id, token, userEmail }: { id: string; token: string; use
               <p style={{ margin: "4px 0", fontSize: 13 }}>
                 Trạng thái đơn hàng: <strong>{orderStatusText[order.order_status] ?? order.order_status}</strong>
               </p>
-              {order.payment_status === "refunded" && order.refund && <p>Số tiền đã hoàn <strong>{formatVnd(order.refund.amount)}</strong></p>}
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #f0f0f2", display: "grid", gap: 3, fontSize: 12.5, color: "#555" }}>
+                <span>Ngày đặt: <strong>{formatOrderDate(order.created_at ?? order.createdAt)}</strong></span>
+                <span>Ngày xác nhận: <strong>{formatOrderDate(order.confirmed_at)}</strong></span>
+                <span>Ngày giao thành công: <strong>{formatOrderDate(order.delivered_at)}</strong></span>
+                <span>Ngày thanh toán / thu tiền: <strong>{formatOrderDate(order.paid_at)}</strong></span>
+                <span>Ngày hoàn thành: <strong>{formatOrderDate(order.completed_at)}</strong></span>
+                {order.cancelled_at && <span>Ngày hủy: <strong>{formatOrderDate(order.cancelled_at)}</strong></span>}
+              </div>
+              {order.order_status === "delivered" && order.payment_method === "COD" && order.payment_status === "pending" && (
+                <p style={{ margin: "8px 0 0", fontSize: 12.5, color: "#9a6700", fontWeight: 600 }}>
+                  Đơn đã giao thành công, đang chờ đối soát thu tiền COD để hoàn tất.
+                </p>
+              )}
+              {(order.refunded_amount ?? order.refund?.amount ?? 0) > 0 && <p>Tổng tiền đã hoàn <strong>{formatVnd(order.refunded_amount ?? order.refund?.amount ?? 0)}</strong></p>}
 
               <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {canPay && (
@@ -211,13 +233,7 @@ function OrderDetails({ id, token, userEmail }: { id: string; token: string; use
                   <CancelOrderButton orderId={id} token={token} onCancelled={handleCancelled} />
                 )}
                 {order.order_status === "completed" && (
-                  <RequestReturnButton
-                    orderId={order._id}
-                    receiverName={order.receiver_name}
-                    userEmail={userEmail}
-                    token={token}
-                    onSubmitted={(ticketId) => setCancelMessage(`Đã gửi yêu cầu đổi/trả hàng thành công (Mã hồ sơ: ${ticketId}).`)}
-                  />
+                  <RequestReturnButton orderId={order._id} token={token} />
                 )}
                 {["SePay", "MoMo", "BankTransfer"].includes(order.payment_method) && (
                   <Link

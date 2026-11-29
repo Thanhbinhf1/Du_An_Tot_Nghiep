@@ -1,4 +1,5 @@
 import { uploadDirectory } from "../config/uploadStorage.js";
+import { listAfterSales, advanceAfterSale } from "../controllers/afterSaleController.js";
 import { Router } from "express";
 import { normalizeRequestBody } from "../middlewares/requestBodyMiddleware.js";
 import multer from "multer";
@@ -87,6 +88,8 @@ router.get("/activity", requireAdmin, AdminAnalyticsController.activity);
 router.get("/orders", AdminController.getOrders);
 router.patch("/orders/:id/status", OrderController.updateOrderStatus);
 router.patch("/orders/:id/cancel", AdminController.cancelOrderAdmin);
+router.get("/after-sales", listAfterSales);
+router.patch("/after-sales/:id", advanceAfterSale);
 router.get("/orders/:id/operations", OrderReturnController.detail);
 router.patch("/orders/:id/delivery", OrderReturnController.transition);
 router.post("/orders/:id/return-receipt", OrderReturnController.receive);

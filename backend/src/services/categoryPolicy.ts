@@ -36,7 +36,7 @@ export async function assertCategoryReference(id: string | Types.ObjectId, sessi
     next = node.parent_id;
   }
 }
-export function categoryInput(body: unknown, current?: { name: string; slug: string; image?: string; description: string; status: boolean; parent_id?: unknown }) {
+export function categoryInput(body: unknown, current?: { name: string; slug: string; image?: string; description: string; audiences?: string[]; status: boolean; parent_id?: unknown }) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new AppError("Dữ liệu danh mục không hợp lệ.", 400);
   const input = body as Record<string, unknown>, issues: { path: string; message: string }[] = [];
   const name = input.name === undefined ? current?.name ?? "" : typeof input.name === "string" ? input.name.trim() : "";
@@ -47,12 +47,20 @@ export function categoryInput(body: unknown, current?: { name: string; slug: str
   if (image && !isImageUrl(image)) issues.push({ path: "image", message: "Đường dẫn ảnh phải là HTTP(S) hoặc tệp upload hợp lệ." });
   const description = input.description === undefined ? current?.description ?? "" : typeof input.description === "string" ? input.description.trim() : "invalid";
   if ((input.description !== undefined && typeof input.description !== "string") || description.length > 2000) issues.push({ path: "description", message: "Mô tả tối đa2000 ký tự." });
+  let audiences = current?.audiences ?? [];
+  if (input.audiences !== undefined) {
+    if (!Array.isArray(input.audiences) || input.audiences.some((item) => typeof item !== "string" || !reservedCategorySlugs.includes(item))) {
+      issues.push({ path: "audiences", message: "Đối tượng hiển thị chỉ gồm Nam, Nữ, Trẻ em hoặc Em bé." });
+    } else {
+      audiences = [...new Set(input.audiences as string[])];
+    }
+  }
   if (input.status !== undefined && typeof input.status !== "boolean") issues.push({ path: "status", message: "Trạng thái phải là boolean." });
   const parent = input.parent_id === undefined ? current?.parent_id ?? null : input.parent_id;
   const parentId = parent === "" || parent === null ? null : typeof parent === "string" && mongoose.isObjectIdOrHexString(parent) ? new mongoose.Types.ObjectId(parent) : parent instanceof mongoose.Types.ObjectId ? parent : null;
   if (parent !== "" && parent !== null && !parentId) issues.push({ path: "parent_id", message: "Mã danh mục cha không hợp lệ." });
   if (issues.length) throw new CatalogInputError(issues);
-  return { name, slug, image, description, parent_id: parentId, status: input.status === undefined ? current?.status ?? true : input.status as boolean };
+  return { name, slug, image, description, audiences, parent_id: parentId, status: input.status === undefined ? current?.status ?? true : input.status as boolean };
 }
 export async function checkCategoryParent(id: Types.ObjectId | null, ownId: Types.ObjectId | null, session: ClientSession, requireActive = true) {
   if (!id) return;

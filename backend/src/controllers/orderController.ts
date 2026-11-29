@@ -1,3 +1,4 @@
+import { attachConfirmationTimes, queuePriority } from "../services/adminOrderQueues.js";
 import type { Response, NextFunction } from "express";
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
@@ -125,6 +126,7 @@ export class OrderController {
         order_id: order._id,
       }).lean();
 
+      await attachConfirmationTimes([order]);
       const orderItems = order.order_status === "completed"
         ? await OrderController.addReviewProducts(items)
         : items;
@@ -531,7 +533,7 @@ export class OrderController {
             ...customerCancelState,
           },
           {
-            $set: { order_status: "cancelled" },
+            $set: { order_status: "cancelled", cancelled_at: new Date() },
           },
           {
             session,
@@ -606,6 +608,8 @@ export class OrderController {
       const allowedStatuses = [
         "pending",
         "processing",
+        "preparing",
+        "delivered",
         "shipping",
         "delivery_failed",
         "returning",
@@ -630,7 +634,10 @@ export class OrderController {
       const skip = (pageValue - 1) * limitValue;
 
       const [orders, total] = await Promise.all([
-        Order.find(filter)
+        filter.order_status === "pending" || filter.order_status === "processing" || filter.order_status === "preparing" ? Order.aggregate([
+          { $match: filter }, { $set: { queue_rank: queuePriority } }, { $sort: { queue_rank: 1, created_at: 1, _id: 1 } },
+          { $skip: skip }, { $limit: limitValue },
+        ]) : Order.find(filter)
           .sort({ created_at: -1, _id: -1 })
           .skip(skip)
           .limit(limitValue)
@@ -675,23 +682,9 @@ export class OrderController {
       if (typeof orderId !== "string" || !mongoose.isValidObjectId(orderId)) {
         throw new AppError("ID đơn hàng không hợp lệ", 400);
       }
-      if (
-        status !== "processing" &&
-        status !== "shipping" &&
-        status !== "completed"
-      ) {
+      if (status !== "processing" && status !== "preparing" && status !== "shipping" && status !== "delivered" && status !== "completed") {
         throw new AppError("Trạng thái mới không hợp lệ", 400);
       }
-
-      const nextStatus = status;
-
-      if (
-        typeof status !== "string" ||
-        !["processing", "shipping", "completed"].includes(status)
-      ) {
-        throw new AppError("Trạng thái mới không hợp lệ", 400);
-      }
-
       if (
         note !== undefined &&
         (typeof note !== "string" || note.length > 500)
@@ -702,8 +695,10 @@ export class OrderController {
       // Chỉ được chuyển sang trạng thái kế tiếp.
       const transitions: Record<string, string> = {
         pending: "processing",
-        processing: "shipping",
-        shipping: "completed",
+        processing: "preparing",
+        preparing: "shipping",
+        shipping: "delivered",
+        delivered: "completed",
       };
 
       const updatedOrder = await mongoose.connection.transaction(
@@ -714,7 +709,15 @@ export class OrderController {
             throw new AppError("Không tìm thấy đơn hàng", 404);
           }
 
-          if (transitions[order.order_status] !== status) {
+          // Legacy clients use a single staff attestation for delivery and collection.
+          const legacyCompletion = order.order_status === "shipping" && status === "completed" && !order.prepared_at;
+          const collectCod = order.payment_method === "COD" && order.payment_status === "pending" &&
+            (legacyCompletion || (status === "delivered" && req.body.cod_collected === true));
+          if (order.order_status === status && (status === "completed" || (status === "delivered" && req.body.cod_collected === true && order.payment_status === "success"))) return order;
+          const recordingCollection = order.order_status === "delivered" && collectCod;
+          // Older clients hand over an already confirmed order directly.
+          const legacyHandover = order.order_status === "processing" && status === "shipping";
+          if (!recordingCollection && !legacyCompletion && !legacyHandover && transitions[order.order_status] !== status) {
             throw new AppError(
               `Không thể chuyển từ ${order.order_status} sang ${status}`,
               409,
@@ -728,17 +731,26 @@ export class OrderController {
             throw new AppError("Trạng thái thanh toán COD không cho phép hoàn tất đơn hàng.", 409);
           }
 
+          if (status === "completed" && order.payment_status !== "success" && !collectCod) {
+            throw new AppError("Đã giao hàng nhưng chưa xác nhận thu đủ tiền.", 409);
+          }
+          const now = new Date();
           // Cập nhật có điều kiện để tránh ghi đè trạng thái.
           const updated = await Order.findOneAndUpdate(
             {
               _id: orderId,
               order_status: order.order_status,
+              payment_status: order.payment_status,
             },
             {
               $set: {
                 order_status: status,
-                ...(status === "completed" ? { completed_at: new Date() } : {}),
-                ...(order.payment_method === "COD" && status === "completed" ? { payment_status: "success" } : {}),
+                ...(status === "processing" ? { confirmed_at: now } : {}),
+                ...(status === "completed" ? { completed_at: now } : {}),
+                ...(status === "preparing" ? { prepared_at: now } : {}),
+                ...(status === "shipping" ? { shipped_at: now } : {}),
+                ...((legacyCompletion || status === "delivered") && !recordingCollection ? { delivered_at: now } : {}),
+                ...(collectCod ? { payment_status: "success", paid_at: now } : {}),
               },
             },
             {
@@ -761,7 +773,7 @@ export class OrderController {
               {
                 order_id: updated._id,
                 status,
-                note: typeof note === "string" ? note.trim() : "",
+                note: [legacyCompletion ? "Xác nhận giao thành công và hoàn thành." : "", collectCod ? "Đã thu đủ COD." : "", typeof note === "string" ? note.trim() : ""].filter(Boolean).join(" "),
                 changed_by: req.user!._id,
               },
             ],

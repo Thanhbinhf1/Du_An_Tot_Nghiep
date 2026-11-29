@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import CategoryTiles from "@/components/product/CategoryTiles";
 import CartDrawer from "@/components/cart/CartDrawer";
 import SearchSuggestions from "./SearchSuggestions";
@@ -56,6 +56,13 @@ function NavigationSurface({ open, onClose, children }: { open: boolean; onClose
       </div>
     </dialog>
   );
+}
+
+function SearchUrlSync({ update }: { update: (q: string) => void }) {
+  const q = useSearchParams().get("q") ?? "";
+  const path = usePathname();
+  useEffect(() => { update(q); }, [q, path, update]);
+  return null;
 }
 
 export default function Header() {
@@ -177,6 +184,7 @@ export default function Header() {
         if (event.pointerType === "mouse" && openMenu) setOpenMenu("");
       }}
     >
+      <Suspense fallback={null}><SearchUrlSync update={setSearchQuery} /></Suspense>
       <a href="#store-content" className="store-skip-link">Đến nội dung chính</a>
       <div className="nav site-nav">
         <Link href="/" className="logo" aria-label={`Trang chủ ${STORE_NAME}`} onClick={closeMenus}>
@@ -276,6 +284,11 @@ export default function Header() {
           id="store-search"
           className={`header-search${mobileSearchOpen ? " header-search-open" : ""}`}
           action="/search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const q = searchQuery.trim().replace(/\s+/g, " ");
+            window.location.assign(q ? "/search?" + new URLSearchParams({ q }) : "/search");
+          }}
           role="search"
         >
           <label className="sr-only" htmlFor="header-search-query">Tìm kiếm sản phẩm</label>
@@ -286,7 +299,7 @@ export default function Header() {
             name="q"
             placeholder="Bạn đang tìm sản phẩm gì?"
             value={searchQuery}
-            maxLength={120}
+            maxLength={100}
             onFocus={() => { setOpenMenu(""); setMobileMenuOpen(false); setMobileSearchOpen(true); }}
             onChange={(event) => { setSearchQuery(event.target.value); setMobileSearchOpen(true); }}
           />

@@ -80,7 +80,10 @@ export class AuthService {
       throw new AppError("Vui lòng nhập mật khẩu hiện tại.", 400);
     }
     this.validateNewPassword(newPassword);
-    const user = await User.findById(userId).select("+password");
+    const user = await User.findById(userId).select("+password +google_sub");
+    if (user?.auth_provider === "google" || Boolean(user?.google_sub)) {
+      throw new AppError("Tài khoản đăng nhập bằng Google không hỗ trợ đổi mật khẩu.", 400);
+    }
     if (!user?.password) throw new AppError("Tài khoản chưa có mật khẩu đăng nhập.", 400);
     if (!(await bcrypt.compare(currentPassword, user.password))) {
       throw new AppError("Mật khẩu hiện tại không đúng.", 400);

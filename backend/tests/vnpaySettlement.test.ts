@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import mongoose, { Types } from "mongoose";
 
 import Order from "../src/models/orderModel.js";
+import History from "../src/models/orderStatusHistoryModel.js";
 import Payment from "../src/models/paymentModel.js";
 import { confirmVNPaySuccess } from "../src/services/vnpaySettlementService.js";
 
@@ -17,6 +18,7 @@ const input = {
 
 // Mock MongoDB transaction: không kết nối database thật.
 function mockTransaction(t: TestContext) {
+  t.mock.method(History, "create", async () => []);
   const fakeTransaction = async (
     callback: (session: mongoose.ClientSession) => Promise<unknown>,
   ) => callback({} as mongoose.ClientSession);
@@ -113,12 +115,15 @@ test("VNPay từ chối số tiền không khớp", async (t) => {
   assert.equal(result, "conflict");
 });
 
-// TEST 4: Không xác nhận đơn đã hủy
-test("VNPay không xác nhận đơn đã hủy", async (t) => {
+test("VNPay ghi khoản đến sau hủy và giữ trạng thái cancelled", async (t) => {
   mockTransaction(t);
-  mockFinds(t, "pending", "pending", "cancelled");
-
-  const result = await confirmVNPaySuccess(input);
-
-  assert.equal(result, "conflict");
+  mockFinds(t, "failed", "failed", "cancelled");
+  t.mock.method(Order, "findOneAndUpdate", async (filter: { order_status: string }, update: { $set: Record<string, unknown> }) => {
+    assert.equal(filter.order_status, "cancelled");
+    assert.equal(update.$set.order_status, undefined);
+    assert.equal(update.$set.payment_status, "success");
+    return { _id: orderId };
+  });
+  t.mock.method(Payment, "findOneAndUpdate", async () => ({ _id: paymentId }));
+  assert.equal(await confirmVNPaySuccess(input), "confirmed");
 });
