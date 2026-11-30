@@ -41,8 +41,8 @@ after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
-function authorize() {
-  const user = new User({ _id: new mongoose.Types.ObjectId(), name: "Audit", email: "audit@example.invalid", role: "admin" });
+function authorize(role: "admin" | "customer" = "admin") {
+  const user = new User({ _id: new mongoose.Types.ObjectId(), name: "Audit", email: "audit@example.invalid", role });
   mock.method(User, "findById", async () => user);
   return jwt.sign({ id: String(user._id), role: user.role, sessionVersion: 0 }, secret, { expiresIn: "1m" });
 }
@@ -87,7 +87,7 @@ test("SePay discovery agrees with order validation; retired methods cannot creat
   try {
     assert.equal(isPaymentMethodConfigured("SePay"), true);
     assert.ok(configuredPaymentMethods().includes("SePay"));
-    const token = authorize();
+    const token = authorize("customer");
     const transaction = mock.method(mongoose.connection, "transaction", async () => { throw new Error("AUDIT reached persistence boundary"); });
     const send = (method: string) => fetch(base + "/orders", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ address_id: String(new mongoose.Types.ObjectId()), payment_method: method }) });
     assert.equal((await send("SePay")).status, 500); assert.equal(transaction.mock.callCount(), 1);
