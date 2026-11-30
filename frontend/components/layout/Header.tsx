@@ -68,6 +68,7 @@ function SearchUrlSync({ update }: { update: (q: string) => void }) {
 export default function Header() {
   const pathname = usePathname();
   const { isLoggedIn, role, token } = useDemoAuth();
+  const isAdminAccount = isLoggedIn && (role === "admin" || role === "staff");
   const { name, notice: sessionNotice } = useAccountSession(token);
   const { categories = [] } = useCatalogCategories();
   const [cartCount, setCartCount] = useState({ token: "", count: 0 });
@@ -112,7 +113,7 @@ export default function Header() {
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || isAdminAccount) return;
     let active = true;
     let request = 0;
     function refreshCart() {
@@ -352,27 +353,29 @@ export default function Header() {
               <path d="M4.8 20c.6-3.5 3.4-5.5 7.2-5.5s6.6 2 7.2 5.5" />
             </svg>
           </Link>
-          <button
-            type="button"
-            className="header-cart-toggle"
-            ref={cartToggle}
-            aria-haspopup="dialog"
-            aria-label={cartItemCount > 0 ? `Giỏ hàng, ${cartItemCount} sản phẩm` : "Giỏ hàng"}
-            title="Giỏ hàng"
-            onClick={() => { closeMenus(); setCartOpen(true); }}
-          >
-            <span className="header-cart-icon">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 8h14l1 13H4L5 8Z" />
-                <path d="M9 9V6a3 3 0 0 1 6 0v3" />
-              </svg>
-              {cartItemCount > 0 && (
-                <span className="header-cart-count" aria-hidden="true">
-                  {cartItemCount}
-                </span>
-              )}
-            </span>
-          </button>
+          {!isAdminAccount && (
+            <button
+              type="button"
+              className="header-cart-toggle"
+              ref={cartToggle}
+              aria-haspopup="dialog"
+              aria-label={cartItemCount > 0 ? `Giỏ hàng, ${cartItemCount} sản phẩm` : "Giỏ hàng"}
+              title="Giỏ hàng"
+              onClick={() => { closeMenus(); setCartOpen(true); }}
+            >
+              <span className="header-cart-icon">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 8h14l1 13H4L5 8Z" />
+                  <path d="M9 9V6a3 3 0 0 1 6 0v3" />
+                </svg>
+                {cartItemCount > 0 && (
+                  <span className="header-cart-count" aria-hidden="true">
+                    {cartItemCount}
+                  </span>
+                )}
+              </span>
+            </button>
+          )}
         </div>
 
         <button type="button" className="mobile-menu-toggle" ref={mobileToggle}
@@ -388,7 +391,7 @@ export default function Header() {
       </div>
 
       {sessionNotice && <p className="header-session-notice" role="alert">{sessionNotice}</p>}
-      {cartOpen && <CartDrawer token={token} onClose={() => { setCartOpen(false); cartToggle.current?.focus(); }} />}
+      {cartOpen && !isAdminAccount && <CartDrawer token={token} onClose={() => { setCartOpen(false); cartToggle.current?.focus(); }} />}
 
       {toastMessage && (
         <div className="cart-toast-banner" role="status" aria-live="polite">

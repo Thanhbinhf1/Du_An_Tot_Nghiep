@@ -110,11 +110,33 @@ export interface BackendCartItem {
   subtotal: number;
 }
 
+export interface AppliedOutfitCombo {
+  outfit_id: string;
+  title: string;
+  discount_type: "percent" | "fixed";
+  discount_value: number;
+  sets_count: number;
+  discount_amount: number;
+}
+
+export interface OutfitUpsellHint {
+  outfit_id: string;
+  title: string;
+  discount_type: "percent" | "fixed";
+  discount_value: number;
+  missing_product_ids: string[];
+  missing_product_names: string[];
+}
+
 export interface BackendCart {
   cart_id?: string;
   items: BackendCartItem[];
   total_quantity: number;
   total_price: number;
+  combo_discount_amount?: number;
+  applied_combos?: AppliedOutfitCombo[];
+  upsell_hints?: OutfitUpsellHint[];
+  final_preview_price?: number;
 }
 
 // GET /api/cart

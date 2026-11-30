@@ -347,7 +347,7 @@ body:has(.storefront-header) :where(a, button, input, select, textarea, summary)
 }
 .checkout-page .summary-column > .panel { border-radius: 9px; background: var(--soft); box-shadow: none; }
 .checkout-page .checkout-section + .checkout-section { padding-top: 12px; border-top: 1px solid var(--line); }
-.catalog-page { margin-top: clamp(18px, 2.4vw, 38px); }
+.catalog-page { display: block; margin-top: clamp(18px, 2.4vw, 38px); }
 .catalog-page .catalog-heading { gap: 16px; margin-bottom: 22px; padding: 0 0 clamp(6px, 1vw, 14px); }
 .catalog-page .catalog-heading h1 { margin: 9px 0 0; font: 570 clamp(29px, 3.1vw, 44px)/1.12 var(--store-heading); letter-spacing: -.028em; overflow-wrap: anywhere; }
 .catalog-page .catalog-heading p { max-width: 65ch; margin-top: 9px; }

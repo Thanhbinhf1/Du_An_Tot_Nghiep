@@ -25,7 +25,7 @@ export async function readCatalogWorkspace(id: Types.ObjectId | string) {
   const quantities = new Map(groups.map((row) => [row._id, row.quantity]));
   const unallocated = variants.reduce((sum, row) => sum + row.stock_quantity, 0);
   const quarantine = variants.reduce((sum, row) => sum + (row.quarantine_quantity ?? 0), 0);
-  const held = (quantities.get("pending") ?? 0) + (quantities.get("processing") ?? 0);
+  const held = (quantities.get("pending") ?? 0) + (quantities.get("processing") ?? 0) + (quantities.get("preparing") ?? 0);
   return {
     product, variants: variants.map((row) => ({ ...row, order_count: counts.get(String(row._id)) ?? 0 })), images,
     inventory: { unallocated, sellable: product.status ? variants.filter((row) => row.status).reduce((sum, row) => sum + row.stock_quantity, 0) : 0, held, in_transit: (quantities.get("shipping") ?? 0) + (quantities.get("delivery_failed") ?? 0), awaiting_return: quantities.get("returning") ?? 0, quarantine, on_hand: unallocated + quarantine + held, disposed_lifetime: disposal[0]?.quantity ?? 0 },

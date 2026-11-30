@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ApiError, resolveProductImage } from "@/lib/api";
 import { addCartItem, getProductVariants, notifyCartChanged } from "@/lib/cart-api";
 import { formatVnd } from "@/data/products";
+import { useDemoAuth } from "@/lib/demo-auth";
 import { orderStatusText, paymentMethodText, paymentStatusText } from "@/lib/order-api";
 import type { Choice, OrderCard, OutfitCard, ProductCard } from "./chat-api";
 
@@ -12,6 +13,8 @@ export function ChatProduct({ item, token, onNavigate, onSelect }: {
   item: ProductCard; token: string; onNavigate: () => void; onSelect?: (choice: Choice) => void;
 }) {
   const selectId = useId();
+  const { role } = useDemoAuth();
+  const isAdminAccount = role === "admin" || role === "staff";
   const [choices, setChoices] = useState(item.variants);
   const [choiceId, setChoiceId] = useState(item.variants.length === 1 ? item.variants[0].id : "");
   const [quantityText, setQuantityText] = useState(item.purchase ? String(item.purchase.quantity ?? "") : "1");
@@ -118,7 +121,7 @@ export function ChatProduct({ item, token, onNavigate, onSelect }: {
         </div>
       )}
 
-      {item.purchase && canAdd && (
+      {item.purchase && canAdd && !isAdminAccount && (
         <div className="vsc-chat-choice">
           <label htmlFor={`${selectId}-quantity`}>Số lượng</label>
           <input id={`${selectId}-quantity`} type="number" min={1} max={selected?.stock ?? 99999} step={1}
@@ -133,7 +136,7 @@ export function ChatProduct({ item, token, onNavigate, onSelect }: {
         <Link className="vsc-chat-btn-secondary" href={item.href} prefetch={false} onClick={onNavigate}>
           Xem chi tiết
         </Link>
-        {canAdd && (token ? (
+        {canAdd && !isAdminAccount && (token ? (
           attempt === "verify" ? (
             <Link className="vsc-chat-btn-primary" href="/cart" prefetch={false} onClick={onNavigate}>Kiểm tra giỏ</Link>
           ) : (

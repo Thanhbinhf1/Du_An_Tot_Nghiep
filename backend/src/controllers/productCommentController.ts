@@ -22,7 +22,7 @@ async function hasCompletedPurchase(productKey: string, userId: Types.ObjectId) 
   if (!isObjectIdOrHexString(productKey)) return false;
   const [product, orders] = await Promise.all([
     Product.exists({ _id: productKey, status: true }),
-    Order.find({ user_id: userId, order_status: "completed" }).select("_id").lean(),
+    Order.find({ user_id: userId, order_status: "completed", payment_status: { $ne: "refunded" } }).select("_id").lean(),
   ]);
   if (!product || !orders.length) return false;
 
@@ -66,8 +66,9 @@ export class ProductCommentController {
         .sort({ createdAt: -1 })
         .select("-user_email")
         .lean();
-      const averageRating = comments.length
-        ? comments.reduce((total, comment) => total + comment.rating, 0) / comments.length
+      const unmasked = comments.filter((comment) => !comment.mask_all);
+      const averageRating = unmasked.length
+        ? unmasked.reduce((total, comment) => total + comment.rating, 0) / unmasked.length
         : 0;
       const words = await reviewWords();
       res.json({
@@ -75,7 +76,7 @@ export class ProductCommentController {
         data: {
           comments: comments.map((comment) => moderatedReview(comment, words)),
           averageRating,
-          total: comments.length,
+          total: unmasked.length,
         },
       });
     } catch (error) {
@@ -116,20 +117,24 @@ export class ProductCommentController {
         throw new AppError("Bạn có thể đánh giá sản phẩm sau khi đơn hàng đã giao thành công.", 403);
       }
 
+      const existing = await ProductComment.findOne({ product_key: productKey, user_email: req.user.email })
+        .select("mask_all").lean();
+      if (existing?.mask_all) {
+        throw new AppError("Đánh giá này đã bị quản trị viên ẩn do vi phạm quy định và không thể tự mở lại.", 403);
+      }
+
       const saved = await ProductComment.findOneAndUpdate(
-        { product_key: productKey, user_email: req.user.email },
+        { product_key: productKey, user_email: req.user.email, mask_all: { $ne: true } },
         {
           $set: {
             user_name: req.user.name,
             rating,
             comment: comment.trim(),
-            mask_all: false,
-            moderated_by: null,
-            moderated_at: null,
           },
           $setOnInsert: {
             product_key: productKey,
             user_email: req.user.email,
+            mask_all: false,
           },
         },
         { returnDocument: "after", upsert: true, runValidators: true, setDefaultsOnInsert: true },

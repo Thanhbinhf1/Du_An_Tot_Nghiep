@@ -12,6 +12,7 @@ import Coupon from "../src/models/couponModel.js";
 import Order from "../src/models/orderModel.js";
 import History from "../src/models/orderStatusHistoryModel.js";
 import Detail from "../src/models/orderDetailModel.js";
+import OutfitDetail from "../src/models/outfitDetailModel.js";
 import Product from "../src/models/productModel.js";
 import Variant from "../src/models/productVariantModel.js";
 import Setting from "../src/models/settingModel.js";
@@ -40,6 +41,7 @@ function setup(stockAvailable = true, provinceCode?: number) {
   mock.method(Variant, "findById", () => ({ session: async () => variant }));
   mock.method(Product, "findById", () => ({ session: async () => ({ _id: pid, status: true, name: "Áo test" }) }));
   mock.method(Product, "find", () => ({ select: () => ({ lean: async () => [{ _id: pid }] }) }));
+  mock.method(OutfitDetail, "find", () => ({ select: () => ({ session: () => ({ lean: async () => [] }) }) }));
   mock.method(Setting, "findOne", () => ({ session: () => ({ lean: async () => ({ value: { standard_shipping_fee: 35000, express_shipping_province_code: 79, express_shipping_ward_codes: [100] } }) }) }));
   mock.method(Coupon, "findOne", () => ({ session: () => ({ lean: async () => ({ _id: couponId, discount_type: "percent", discount_value: 10 }) }) }));
   mock.method(Coupon, "updateOne", async (_filter: unknown, _update: unknown, options: { session: ClientSession }) => {

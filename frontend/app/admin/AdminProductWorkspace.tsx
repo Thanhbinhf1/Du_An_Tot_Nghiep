@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ApiError, resolveProductImage } from "@/lib/api";
 import { useDemoAuth } from "@/lib/demo-auth";
 import { catalogPayload, mergeMatrix, slugify, splitAttributes, validateCatalog, type CatalogState, type CatalogOption, type CatalogProduct, type CatalogVariant } from "@/lib/admin-catalog";
+import { sizePresetsForGender } from "@/lib/size-guide";
 import type { AdminRequest, AdminPaginatedRequest } from "./ProductVariantsManager";
 import CatalogDialog from "./CatalogDialog";
 import AdminIcon from "./AdminIcon";
@@ -118,6 +119,12 @@ export default function AdminProductWorkspace({ request, paginatedRequest, initi
   }
   function changeProduct(key: keyof CatalogProduct, value: string | boolean | null) {
     if (!editor) return;
+    if (key === "gender" && (value === "Trẻ em" || value === "Em bé")) {
+      const allowed = new Set(sizePresetsForGender(value));
+      const kept = splitAttributes(sizes).filter((item) => allowed.has(item));
+      setSizes(kept.join(", "));
+      setMatrixError("");
+    }
     setEditor({ ...editor, product: { ...editor.product, [key]: value, ...(key === "name" && !slugManual ? { slug: slugify(String(value)) } : {}) } });
   }
   function changeRow(index: number, patch: Partial<CatalogVariant>) { if (editor) setEditor({ ...editor, variants: editor.variants.map((row, i) => i === index ? { ...row, ...patch } : row) }); }
@@ -288,23 +295,196 @@ export default function AdminProductWorkspace({ request, paginatedRequest, initi
           <div className="catalog-images">{editor.images.map((image,i) => <article className="catalog-image" key={image._id ?? `${i}:${image.image_url}`}><Image src={resolveProductImage(image.image_url)} width={260} height={180} unoptimized alt={`Ảnh sản phẩm ${i+1}`} /><label>Màu ảnh {i+1}<select aria-label={`Màu ảnh ${i+1}`} value={image.color ?? ''} onChange={e => setEditor({...editor,images:editor.images.map((row,j) => j === i ? {...row,color:e.target.value} : row)})}><option value="">Ảnh chung</option>{[...new Set(editor.variants.map(row => row.color).filter(Boolean))].map(c => <option key={c}>{c}</option>)}</select></label>{fieldError(`images.${i}.color`)}{fieldError(`images.${i}.image_url`)}<button aria-pressed={image.is_primary} onClick={() => setEditor({...editor,images:editor.images.map((row,j) => ({...row,is_primary:i === j}))})}>{image.is_primary ? '✓ Ảnh chính' : 'Đặt ảnh chính'}</button><div className="catalog-actions"><button aria-label={`Đưa ảnh ${i+1} lên`} disabled={i===0} onClick={() => { const images=[...editor.images]; [images[i-1],images[i]]=[images[i],images[i-1]];setEditor({...editor,images}); }}>↑</button><button aria-label={`Đưa ảnh ${i+1} xuống`} disabled={i===editor.images.length-1} onClick={() => {const images=[...editor.images];[images[i],images[i+1]]=[images[i+1],images[i]];setEditor({...editor,images});}}>↓</button><button className="danger" onClick={() => {const images=editor.images.filter((_,j) => i!==j);if(image.is_primary && images.length) images[0]={...images[0],is_primary:true};setEditor({...editor,images});}}>Bỏ ảnh</button></div></article>)}</div><p>Chọn một ảnh đại diện. Có thể gắn ảnh theo màu sau khi thêm SKU.</p>
           </section>
         </div>
-        <section className="product-editor-card" id="product-editor-variants" tabIndex={-1}>
-          <div className="catalog-actions"><h3>Ma trận biến thể size × màu</h3><span className="catalog-badge">{editor.variants.length} SKU</span></div>
-          <p>Đặt giá và tồn ban đầu cho các tổ hợp mới. Các SKU đã có giữ nguyên giá và số lượng.</p>
+        {(() => {
+          const isKids = editor.product.gender === "Trẻ em";
+          const isBaby = editor.product.gender === "Em bé";
+          const isAgeBased = isKids || isBaby;
+          const sizeColLabel = isKids ? "Độ tuổi" : isBaby ? "Tháng tuổi" : "Size";
+          const ageOptions = sizePresetsForGender(editor.product.gender);
+          const selectedAgeList = splitAttributes(sizes);
+          const toggleAgeOption = (option: string) => {
+            const exists = selectedAgeList.includes(option);
+            const next = exists
+              ? selectedAgeList.filter((item) => item !== option)
+              : [...selectedAgeList, option];
+            setSizes(next.join(", "));
+          };
+          return (
+            <section className="product-editor-card" id="product-editor-variants" tabIndex={-1}>
+              <div className="catalog-actions">
+                <h3>Ma trận biến thể {isKids ? "độ tuổi" : isBaby ? "tháng tuổi" : "size"} × màu</h3>
+                <span className="catalog-badge">{editor.variants.length} SKU</span>
+              </div>
+              <p>
+                {isKids
+                  ? "Sản phẩm Trẻ em dùng chuẩn độ tuổi (không nhập size chữ S/M/L). Chọn các mức tuổi và màu để tạo SKU."
+                  : isBaby
+                    ? "Sản phẩm Em bé dùng chuẩn tháng tuổi (không nhập size chữ S/M/L). Chọn các mức tháng tuổi và màu để tạo SKU."
+                    : "Đặt giá và tồn ban đầu cho các tổ hợp mới. Các SKU đã có giữ nguyên giá và số lượng."}
+              </p>
 
-          <div className="catalog-matrix">
-            <label>Size<input aria-label="Size (cách nhau bằng dấu phẩy)" value={sizes} onChange={(event) => setSizes(event.target.value)} placeholder="VD: S, M, L" /></label>
-            <label>Màu sắc<input aria-label="Màu (cách nhau bằng dấu phẩy)" value={colors} onChange={(event) => setColors(event.target.value)} placeholder="VD: Đen, Trắng" /></label>
-            <label>Giá mặc định (₫)<input aria-label="Giá mặc định" inputMode="numeric" value={basePrice} onChange={(event) => setBasePrice(event.target.value)} placeholder="VD: 199000" /></label>
-            <label>Tồn ban đầu<input aria-label="Tồn đầu mặc định" inputMode="numeric" value={baseStock} onChange={(event) => setBaseStock(event.target.value)} /></label>
-            <button className="primary" type="button" onClick={createVariants}>Tạo tổ hợp SKU</button>
-          </div>
-          {matrixError && <p className="catalog-error" role="alert">{matrixError}</p>}
-          <div className="catalog-actions product-variant-actions"><strong>Danh sách SKU</strong><button onClick={() => setEditor({ ...editor, variants: [...editor.variants,{ key: crypto.randomUUID(),sku:'',size:'',color:'',price:'',sale_price:null,stock_quantity:0,status:true }] })} disabled={editor.variants.length >= 200}>Thêm dòng thủ công</button></div>{fieldError('variants')}
-          <div className="catalog-table-wrap" role="region" aria-label="Bảng SKU" tabIndex={0}><table className="catalog-variants"><thead><tr><th>SKU</th><th>Size</th><th>Màu</th><th>Giá gốc</th><th>Giá giảm</th><th>Tồn chưa phân bổ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{editor.variants.map((row,i) => <tr key={row._id ?? row.key}><td>{(['sku','size','color','price','sale_price','stock_quantity'] as const).slice(0,1).map(key => <label key={key}><span className="sr-only">{key} dòng {i+1}</span><input aria-label={`SKU dòng ${i+1}`} readOnly={!!row.order_count} value={row.sku} aria-invalid={!!issues[`variants.${i}.sku`]} aria-describedby={issues[`variants.${i}.sku`] ? `catalog-error-variants-${i}-sku` : undefined} onChange={e => changeRow(i,{sku:e.target.value})}/>{fieldError(`variants.${i}.sku`)}</label>)}{!!row.order_count && <small>Có lịch sử đơn</small>}</td>
-            {(['size','color','price','sale_price','stock_quantity'] as const).map(key => <td key={key}><input aria-label={`${({size:'Size',color:'Màu',price:'Giá gốc',sale_price:'Giá giảm',stock_quantity:'Tồn'})[key]} dòng ${i+1}`} readOnly={key === 'stock_quantity' ? !!row._id : ['size','color'].includes(key) && !!row.order_count} inputMode={['price','sale_price','stock_quantity'].includes(key) ? 'numeric' : 'text'} value={row[key] ?? ''} aria-invalid={!!issues[`variants.${i}.${key}`]} aria-describedby={issues[`variants.${i}.${key}`] ? `catalog-error-variants-${i}-${key}` : undefined} onChange={e => changeRow(i,{[key]:e.target.value})}/>{fieldError(`variants.${i}.${key}`)}{key === 'stock_quantity' && row._id && <small><a href="/admin#inventory">Điều chỉnh tại kho</a></small>}</td>)}
-            <td><select aria-label={`Trạng thái dòng ${i+1}`} value={String(row.status)} onChange={e => changeRow(i,{status:e.target.value === 'true'})}><option value="true">Bật bán</option><option value="false">Ngừng bán</option></select>{row.status && Number(row.stock_quantity) === 0 && <small className="product-stock-out">Hết hàng</small>}</td><td>{!row._id && <button onClick={() => setEditor({...editor,variants:editor.variants.filter((_,index) => index !== i)})}>Bỏ dòng</button>}</td></tr>)}</tbody></table>{!editor.variants.length && <p className="catalog-empty">Chưa có SKU. Nhập size, màu và giá để tạo tổ hợp hoặc thêm một dòng thủ công.</p>}</div>
-        </section>
+              {isAgeBased && (
+                <div style={{ display: "grid", gap: "8px", marginBottom: "12px", padding: "12px 14px", borderRadius: "10px", border: "1px solid #e2e8f0", background: "#f8fafc" }}>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "13px", color: "#111827" }}>
+                      Chọn {isKids ? "độ tuổi Trẻ em" : "tháng tuổi Em bé"} ({selectedAgeList.length} mức đã chọn)
+                    </strong>
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button type="button" onClick={() => setSizes(ageOptions.join(", "))}>Chọn tất cả</button>
+                      {selectedAgeList.length > 0 && <button type="button" onClick={() => setSizes("")}>Bỏ chọn</button>}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                    {ageOptions.map((option) => {
+                      const active = selectedAgeList.includes(option);
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleAgeOption(option)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: "8px",
+                            border: active ? "1.5px solid #0f6b4b" : "1px solid #cbd5e1",
+                            background: active ? "#0f6b4b" : "#ffffff",
+                            color: active ? "#ffffff" : "#1f2937",
+                            fontSize: "12.5px",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {active ? `✓ ${option}` : option}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="catalog-matrix">
+                {!isAgeBased && (
+                  <label>Size<input aria-label="Size (cách nhau bằng dấu phẩy)" value={sizes} onChange={(event) => setSizes(event.target.value)} placeholder="VD: S, M, L" /></label>
+                )}
+                <label>Màu sắc<input aria-label="Màu (cách nhau bằng dấu phẩy)" value={colors} onChange={(event) => setColors(event.target.value)} placeholder="VD: Đen, Trắng" /></label>
+                <label>Giá mặc định (₫)<input aria-label="Giá mặc định" inputMode="numeric" value={basePrice} onChange={(event) => setBasePrice(event.target.value)} placeholder="VD: 199000" /></label>
+                <label>Tồn ban đầu<input aria-label="Tồn đầu mặc định" inputMode="numeric" value={baseStock} onChange={(event) => setBaseStock(event.target.value)} /></label>
+                <button className="primary" type="button" onClick={createVariants}>Tạo tổ hợp SKU</button>
+              </div>
+              {matrixError && <p className="catalog-error" role="alert">{matrixError}</p>}
+              <div className="catalog-actions product-variant-actions">
+                <strong>Danh sách SKU</strong>
+                <button
+                  type="button"
+                  onClick={() => setEditor({ ...editor, variants: [...editor.variants, { key: crypto.randomUUID(), sku: '', size: isAgeBased ? (ageOptions[0] ?? '') : '', color: '', price: '', sale_price: null, stock_quantity: 0, status: true }] })}
+                  disabled={editor.variants.length >= 200}
+                >
+                  Thêm dòng thủ công
+                </button>
+              </div>
+              {fieldError('variants')}
+              <div className="catalog-table-wrap" role="region" aria-label="Bảng SKU" tabIndex={0}>
+                <table className="catalog-variants">
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>{sizeColLabel}</th>
+                      <th>Màu</th>
+                      <th>Giá gốc</th>
+                      <th>Giá giảm</th>
+                      <th>Tồn chưa phân bổ</th>
+                      <th>Trạng thái</th>
+                      <th>Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {editor.variants.map((row, i) => (
+                      <tr key={row._id ?? row.key}>
+                        <td>
+                          <label>
+                            <span className="sr-only">sku dòng {i + 1}</span>
+                            <input
+                              aria-label={`SKU dòng ${i + 1}`}
+                              readOnly={!!row.order_count}
+                              value={row.sku}
+                              aria-invalid={!!issues[`variants.${i}.sku`]}
+                              aria-describedby={issues[`variants.${i}.sku`] ? `catalog-error-variants-${i}-sku` : undefined}
+                              onChange={(e) => changeRow(i, { sku: e.target.value })}
+                            />
+                            {fieldError(`variants.${i}.sku`)}
+                          </label>
+                          {!!row.order_count && <small>Có lịch sử đơn</small>}
+                        </td>
+                        <td>
+                          {isAgeBased ? (
+                            <select
+                              aria-label={`${sizeColLabel} dòng ${i + 1}`}
+                              disabled={!!row.order_count}
+                              value={row.size ?? ""}
+                              aria-invalid={!!issues[`variants.${i}.size`]}
+                              aria-describedby={issues[`variants.${i}.size`] ? `catalog-error-variants-${i}-size` : undefined}
+                              onChange={(e) => changeRow(i, { size: e.target.value })}
+                            >
+                              <option value="">Chọn {sizeColLabel.toLowerCase()}</option>
+                              {row.size && !ageOptions.includes(row.size) && (
+                                <option value={row.size}>{row.size}</option>
+                              )}
+                              {ageOptions.map((option) => (
+                                <option key={option} value={option}>{option}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              aria-label={`Size dòng ${i + 1}`}
+                              readOnly={!!row.order_count}
+                              value={row.size ?? ""}
+                              aria-invalid={!!issues[`variants.${i}.size`]}
+                              aria-describedby={issues[`variants.${i}.size`] ? `catalog-error-variants-${i}-size` : undefined}
+                              onChange={(e) => changeRow(i, { size: e.target.value })}
+                            />
+                          )}
+                          {fieldError(`variants.${i}.size`)}
+                        </td>
+                        {(['color', 'price', 'sale_price', 'stock_quantity'] as const).map((key) => (
+                          <td key={key}>
+                            <input
+                              aria-label={`${({ color: 'Màu', price: 'Giá gốc', sale_price: 'Giá giảm', stock_quantity: 'Tồn' })[key]} dòng ${i + 1}`}
+                              readOnly={key === 'stock_quantity' ? !!row._id : key === 'color' && !!row.order_count}
+                              inputMode={['price', 'sale_price', 'stock_quantity'].includes(key) ? 'numeric' : 'text'}
+                              value={row[key] ?? ''}
+                              aria-invalid={!!issues[`variants.${i}.${key}`]}
+                              aria-describedby={issues[`variants.${i}.${key}`] ? `catalog-error-variants-${i}-${key}` : undefined}
+                              onChange={(e) => changeRow(i, { [key]: e.target.value })}
+                            />
+                            {fieldError(`variants.${i}.${key}`)}
+                            {key === 'stock_quantity' && row._id && <small><a href="/admin#inventory">Điều chỉnh tại kho</a></small>}
+                          </td>
+                        ))}
+                        <td>
+                          <select aria-label={`Trạng thái dòng ${i + 1}`} value={String(row.status)} onChange={(e) => changeRow(i, { status: e.target.value === 'true' })}>
+                            <option value="true">Bật bán</option>
+                            <option value="false">Ngừng bán</option>
+                          </select>
+                          {row.status && Number(row.stock_quantity) === 0 && <small className="product-stock-out">Hết hàng</small>}
+                        </td>
+                        <td>
+                          {!row._id && <button type="button" onClick={() => setEditor({ ...editor, variants: editor.variants.filter((_, index) => index !== i) })}>Bỏ dòng</button>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!editor.variants.length && (
+                  <p className="catalog-empty">
+                    {isAgeBased
+                      ? `Chưa có SKU. Chọn ${sizeColLabel.toLowerCase()}, màu và giá để tạo tổ hợp hoặc thêm dòng thủ công.`
+                      : "Chưa có SKU. Nhập size, màu và giá để tạo tổ hợp hoặc thêm một dòng thủ công."}
+                  </p>
+                )}
+              </div>
+            </section>
+          );
+        })()}
         <section className="product-editor-card product-editor-review" id="product-editor-review" tabIndex={-1}>
           <div className="catalog-actions">
             <h3>Kiểm tra trước khi xuất bản</h3>

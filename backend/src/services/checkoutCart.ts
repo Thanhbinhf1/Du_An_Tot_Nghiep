@@ -13,7 +13,13 @@ export async function getCheckoutCart(userId: Types.ObjectId) {
       "product_variant_id", "product_id sku size color price sale_price status stock_quantity",
     ).lean() : [];
   const productIds = [...new Set(items.map(({ product_variant_id }) => product_variant_id?.product_id).filter(Boolean).map(String))];
-  const activeProducts = productIds.length ? await Product.find({ _id: { $in: productIds }, status: true }).select("_id").lean() : [];
+  const activeProducts = productIds.length
+    ? await Product.find({
+      _id: { $in: productIds },
+      status: true,
+      publication_state: { $nin: ["draft", "hidden"] },
+    }).select("_id").lean()
+    : [];
   const sellable = new Set(activeProducts.map(({ _id }) => String(_id)));
   const quotedQuantities = new Map<string, number>();
   const rows: CheckoutSnapshotLine[] = items.map((item) => {
@@ -33,6 +39,7 @@ export async function getCheckoutCart(userId: Types.ObjectId) {
     quotedQuantities.set(variantId, quantity);
     return {
       id: String(item._id),
+      product_id: String(variant.product_id),
       variant_id: variantId,
       sku: variant.sku,
       size: variant.size,

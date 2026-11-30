@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { protect } from "../middlewares/authMiddleware.js";
+import { protect, requireCustomerOnly } from "../middlewares/authMiddleware.js";
 import { PaymentController } from "../controllers/paymentController.js";
 import { SePayController } from "../controllers/sepayController.js";
 import { configuredPaymentMethods } from "../config/paymentMethods.js";
@@ -21,15 +21,15 @@ router.get("/methods", (_req, res) => {
 });
 
 // MoMo
-router.post("/momo/create", PaymentController.createMoMoPayment);
+router.post("/momo/create", requireCustomerOnly, PaymentController.createMoMoPayment);
 const retiredProvider = (_req: unknown, res: import("express").Response) => {
   res.status(410).json({ status: "error", message: "Phương thức thanh toán này đã ngừng tạo giao dịch mới. Vui lòng chọn SePay khi đặt đơn mới." });
 };
-router.post("/sepay/create", SePayController.create);
+router.post("/sepay/create", requireCustomerOnly, SePayController.create);
 router.post("/sepay/orders/:orderId/reconcile", SePayController.reconcile);
 
 // Bank Transfer
-router.post("/bank-transfer", PaymentController.createBankTransfer);
+router.post("/bank-transfer", requireCustomerOnly, PaymentController.createBankTransfer);
 router.patch("/:id/confirm", PaymentController.confirmBankTransfer);
 
 // Tra cứu thanh toán theo đơn hàng

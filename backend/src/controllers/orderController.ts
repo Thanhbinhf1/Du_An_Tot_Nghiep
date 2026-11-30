@@ -51,7 +51,12 @@ export class OrderController {
         destination = checkoutDestination(address);
       }
       const { rows, subtotal } = await getCheckoutCart(req.user._id);
-      const pricing = await calculateCheckoutPrice(subtotal, { ...options, location: destination });
+      const comboLines = rows.map((row) => ({
+        product_id: row.product_id ?? "",
+        quantity: row.quantity,
+        unit_price: row.unit_price,
+      }));
+      const pricing = await calculateCheckoutPrice(subtotal, { ...options, location: destination, lines: comboLines });
       const { couponId: _couponId, ...price } = pricing;
       const configured = configuredPaymentMethods();
       res.json({
@@ -308,7 +313,7 @@ export class OrderController {
             session,
           );
 
-          if (!product || !product.status) {
+          if (!product || !product.status || product.publication_state === "draft" || product.publication_state === "hidden") {
             throw new AppError("Có sản phẩm không còn được bán", 400);
           }
 
@@ -358,7 +363,12 @@ export class OrderController {
         }
 
         const destination = checkoutDestination(address);
-        const price = await calculateCheckoutPrice(totalAmount, { ...options, location: destination }, session);
+        const comboLines = orderItems.map((it) => ({
+          product_id: String(it.product_id),
+          quantity: it.quantity,
+          unit_price: it.price_at_buy,
+        }));
+        const price = await calculateCheckoutPrice(totalAmount, { ...options, location: destination, lines: comboLines }, session);
         if (expected_total !== undefined && price.final_amount !== expected_total) {
           throw new AppError("Tổng tiền đã thay đổi. Vui lòng kiểm tra lại trước khi đặt đơn.", 409);
         }
@@ -410,6 +420,8 @@ export class OrderController {
           }),
           coupon_id: price.couponId,
           total_product_amount: price.total_product_amount,
+          combo_discount_amount: price.combo_discount_amount,
+          coupon_discount_amount: price.coupon_discount_amount,
           discount_amount: price.discount_amount,
           shipping_fee: price.shipping_fee,
           final_amount: price.final_amount,
@@ -710,10 +722,11 @@ export class OrderController {
           }
 
           // Legacy clients use a single staff attestation for delivery and collection.
+          const codCollected = req.body?.cod_collected === true;
           const legacyCompletion = order.order_status === "shipping" && status === "completed" && !order.prepared_at;
           const collectCod = order.payment_method === "COD" && order.payment_status === "pending" &&
-            (legacyCompletion || (status === "delivered" && req.body.cod_collected === true));
-          if (order.order_status === status && (status === "completed" || (status === "delivered" && req.body.cod_collected === true && order.payment_status === "success"))) return order;
+            (legacyCompletion || (status === "delivered" && codCollected));
+          if (order.order_status === status && (status === "completed" || (status === "delivered" && codCollected && order.payment_status === "success"))) return order;
           const recordingCollection = order.order_status === "delivered" && collectCod;
           // Older clients hand over an already confirmed order directly.
           const legacyHandover = order.order_status === "processing" && status === "shipping";

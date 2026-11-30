@@ -7,6 +7,7 @@ import ProductVariant from "../models/productVariantModel.js";
 import Product from "../models/productModel.js";
 import Outfit from "../models/outfitModel.js";
 import OutfitDetail from "../models/outfitDetailModel.js";
+import { evaluateOutfitCombos } from "../services/outfitComboPricing.js";
 import { AppError } from "../middlewares/AppError.js";
 import type { AuthRequest } from "../middlewares/authMiddleware.js";
 
@@ -29,6 +30,10 @@ export class CartController {
             items: [],
             total_quantity: 0,
             total_price: 0,
+            combo_discount_amount: 0,
+            applied_combos: [],
+            upsell_hints: [],
+            final_preview_price: 0,
           },
         });
       }
@@ -42,9 +47,12 @@ export class CartController {
       let totalQuantity = 0;
       let totalPrice = 0;
 
+      const comboLines: Array<{ product_id: string; quantity: number; unit_price: number }> = [];
+
       const items = details.map((detail) => {
         const variant = detail.product_variant_id as unknown as {
           _id: mongoose.Types.ObjectId;
+          product_id?: mongoose.Types.ObjectId;
           price: number;
           sale_price?: number | null;
         } | null;
@@ -56,12 +64,23 @@ export class CartController {
         totalQuantity += detail.quantity;
         totalPrice += subtotal;
 
+        if (variant?.product_id && detail.quantity > 0) {
+          comboLines.push({
+            product_id: String(variant.product_id),
+            quantity: detail.quantity,
+            unit_price: price,
+          });
+        }
+
         return {
           ...detail,
           price,
           subtotal,
         };
       });
+
+      const combo = await evaluateOutfitCombos(comboLines, { includeUpsell: true });
+      const comboDiscount = Math.min(totalPrice, combo.combo_discount_amount);
 
       return res.status(200).json({
         status: "success",
@@ -70,6 +89,10 @@ export class CartController {
           items,
           total_quantity: totalQuantity,
           total_price: totalPrice,
+          combo_discount_amount: comboDiscount,
+          applied_combos: combo.applied_combos,
+          upsell_hints: combo.upsell_hints,
+          final_preview_price: Math.max(0, totalPrice - comboDiscount),
         },
       });
     } catch (error) {
@@ -110,8 +133,10 @@ export class CartController {
       }
 
       const confirmingQuote = expected_unit_price !== undefined || expected_stock !== undefined;
-      if (!(await Product.exists({ _id: variant.product_id, status: true,
-        ...(confirmingQuote ? { publication_state: { $nin: ["draft", "hidden"] } } : {}),
+      if (!(await Product.exists({
+        _id: variant.product_id,
+        status: true,
+        publication_state: { $nin: ["draft", "hidden"] },
       }))) {
         throw new AppError("Sản phẩm không tồn tại hoặc đã ngừng bán", 404);
       }
@@ -150,7 +175,7 @@ export class CartController {
       const cart = await Cart.findOneAndUpdate(
         { user_id: req.user._id },
         { $setOnInsert: { user_id: req.user._id } },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: "after", runValidators: true },
       ).catch(async (error: unknown) => {
         if (error && typeof error === "object" && "code" in error && error.code === 11000) {
           return Cart.findOne({ user_id: req.user!._id });

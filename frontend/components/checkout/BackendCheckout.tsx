@@ -15,7 +15,7 @@ import {
   type ShippingAddress,
   type ShippingAddressInput,
 } from "@/lib/address-api";
-import { createBackendOrder, getCheckoutQuote, type CheckoutQuote, type CreateOrderRequest, type PaymentMethod, type ShippingMethod } from "@/lib/order-api";
+import { createBackendOrder, getCheckoutQuote, paymentMethodText, type CheckoutQuote, type CreateOrderRequest, type PaymentMethod, type ShippingMethod } from "@/lib/order-api";
 import { ApiError } from "@/lib/api";
 import { createOnlineCheckout } from "@/lib/online-checkout";
 import { useCatalogProducts } from "@/lib/useCatalogProducts";
@@ -28,8 +28,19 @@ type CreatedOrder = {
 };
 
 export default function BackendCheckout() {
-  const { token, isHydrated } = useDemoAuth();
+  const { token, role, isHydrated } = useDemoAuth();
   if (!isHydrated) return <div className="container" style={{ padding: 40 }}><p>Đang kiểm tra đăng nhập...</p></div>;
+  if (role === "admin" || role === "staff") {
+    return (
+      <div className="container checkout-empty">
+        <h1 className="page-title">Thanh toán</h1>
+        <p>Tài khoản quản trị không được phép đặt mua sản phẩm. Vui lòng sử dụng tài khoản khách hàng để mua hàng.</p>
+        <Link href="/admin" className="pill-button dark">
+          Về trang quản trị
+        </Link>
+      </div>
+    );
+  }
   if (!token) {
     return (
       <div className="container checkout-empty">
@@ -185,7 +196,9 @@ function CheckoutContent({ token }: { token: string }) {
 
   const cartSubtotal = quote?.total_product_amount ?? cart?.total_price ?? 0;
   const shippingFee = quote?.shipping_fee;
-  const discountAmount = quote?.discount_amount ?? 0;
+  const comboDiscountAmount = quote?.combo_discount_amount ?? 0;
+  const couponDiscountAmount = quote?.coupon_discount_amount ?? Math.max(0, (quote?.discount_amount ?? 0) - comboDiscountAmount);
+  const appliedCombos = quote?.applied_combos ?? [];
   const finalTotal = quote?.final_amount;
 
   async function continuePayment(order: CreatedOrder) {
@@ -292,7 +305,7 @@ function CheckoutContent({ token }: { token: string }) {
           <p className="small muted">Mã định danh hệ thống: {createdOrder.id}</p>
 
           <p style={{ marginTop: 12 }}>
-            Phương thức thanh toán: <strong>{createdOrder.method}</strong>
+            Phương thức thanh toán: <strong>{paymentMethodText[createdOrder.method] ?? createdOrder.method}</strong>
           </p>
 
           <p style={{ margin: "16px 0", color: "#555" }}>
@@ -320,6 +333,17 @@ function CheckoutContent({ token }: { token: string }) {
             <Link className="pill-button" href="/products">
               Tiếp tục mua sắm
             </Link>
+          </div>
+        </div>
+      ) : !cart?.items.length ? (
+        <div className="panel" style={{ maxWidth: 560, margin: "24px auto", padding: 32, textAlign: "center" }}>
+          <h2>Giỏ hàng của bạn đang trống</h2>
+          <p className="muted" style={{ margin: "10px 0 20px" }}>
+            Hãy chọn thêm sản phẩm vào giỏ hàng trước khi tiến hành thanh toán.
+          </p>
+          <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+            <Link href="/products" className="pill-button dark">Khám phá sản phẩm</Link>
+            <Link href="/cart" className="pill-button">Xem giỏ hàng</Link>
           </div>
         </div>
       ) : (
@@ -626,10 +650,23 @@ function CheckoutContent({ token }: { token: string }) {
                 <span>Phí giao hàng</span>
                 <span>{shippingFee == null ? "—" : shippingFee === 0 ? "Miễn phí" : formatVnd(shippingFee)}</span>
               </div>
-              {discountAmount > 0 && (
+              {comboDiscountAmount > 0 && (
+                <div className="summary-row" style={{ color: "#0f6b4b", fontWeight: 600 }}>
+                  <span>
+                    Ưu đãi Combo bộ phối
+                    {appliedCombos.length > 0 && (
+                      <small style={{ display: "block", fontWeight: 400, color: "#4b5563" }}>
+                        {appliedCombos.map((c) => `${c.title}${c.sets_count > 1 ? ` ×${c.sets_count}` : ""}`).join(", ")}
+                      </small>
+                    )}
+                  </span>
+                  <span>−{formatVnd(comboDiscountAmount)}</span>
+                </div>
+              )}
+              {couponDiscountAmount > 0 && (
                 <div className="summary-row" style={{ color: "#e60012" }}>
-                  <span>Giảm giá khuyến mãi</span>
-                  <span>-{formatVnd(discountAmount)}</span>
+                  <span>Mã giảm giá</span>
+                  <span>−{formatVnd(couponDiscountAmount)}</span>
                 </div>
               )}
               <div className="summary-row total" style={{ fontSize: 17, fontWeight: 700 }}>
@@ -659,7 +696,7 @@ function CheckoutContent({ token }: { token: string }) {
                 ? "Đang xử lý đơn hàng..."
                 : retryRequest ? "Kiểm tra lại yêu cầu đặt hàng" : paymentMethod === "COD"
                   ? "Đặt hàng ngay (COD)"
-                  : `Thanh toán qua ${paymentMethod}`}
+                  : `Thanh toán qua ${paymentMethodText[paymentMethod] ?? paymentMethod}`}
             </button>
 
             <p className="small muted" style={{ marginTop: 12, textAlign: "center", lineHeight: 1.5 }}>

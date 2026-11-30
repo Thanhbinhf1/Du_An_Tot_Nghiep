@@ -7,6 +7,8 @@ export interface IOrder extends Document {
   checkout_item_count?: number;
   coupon_id?: Types.ObjectId | null;
   total_product_amount: number; // Tổng tiền hàng chưa giảm
+  combo_discount_amount?: number; // Giảm giá tự động khi mua đủ bộ Outfit
+  coupon_discount_amount?: number; // Giảm giá từ mã Coupon
   discount_amount: number; // Tổng tiền được giảm (Coupon + Combo Outfit)
   shipping_fee: number; // Phí ship
   final_amount: number; // Tiền thực thu cuối cùng
@@ -41,6 +43,7 @@ export interface IOrder extends Document {
   completed_at?: Date;
   delivery_incidents: Array<{ reason: string; note: string; at: Date; by: Types.ObjectId }>;
   refund?: { amount: number; reference: string; dedup_reference?: string; note: string; at: Date; by: Types.ObjectId };
+  cod_settlement?: { amount: number; reference: string; note: string; settled_at: Date; by: Types.ObjectId };
   note?: string;
   created_at: Date;
   updated_at: Date;
@@ -56,6 +59,8 @@ const orderSchema = new Schema<IOrder>(
 
     // Dữ liệu dòng tiền (Kế toán)
     total_product_amount: { type: Number, required: true, min: 0 },
+    combo_discount_amount: { type: Number, default: 0, min: 0 },
+    coupon_discount_amount: { type: Number, default: 0, min: 0 },
     discount_amount: { type: Number, default: 0, min: 0 },
     shipping_fee: { type: Number, default: 0, min: 0 },
     final_amount: { type: Number, required: true, min: 0 }, // Bằng (Total - Discount + Ship)
@@ -109,6 +114,16 @@ const orderSchema = new Schema<IOrder>(
         dedup_reference: String,
         note: { type: String, default: "" },
         at: { type: Date, required: true },
+        by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+      }, { _id: false }),
+      default: undefined,
+    },
+    cod_settlement: {
+      type: new Schema({
+        amount: { type: Number, required: true, min: 0 },
+        reference: { type: String, required: true },
+        note: { type: String, default: "" },
+        settled_at: { type: Date, required: true },
         by: { type: Schema.Types.ObjectId, ref: "User", required: true },
       }, { _id: false }),
       default: undefined,

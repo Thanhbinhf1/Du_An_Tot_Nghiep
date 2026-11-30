@@ -6,7 +6,7 @@ import Product from "../models/productModel.js";
 import User from "../models/userModel.js";
 import OrderStatusHistory from "../models/orderStatusHistoryModel.js";
 import InventoryMovement from "../models/inventoryMovementModel.js";
-import { recognizedOrder, completionDate, merchandising } from "../services/adminAnalytics.js";
+import { recognizedOrder, processingRevenueOrder, completionDate, merchandising } from "../services/adminAnalytics.js";
 
 export class AdminAnalyticsController {
   static async activity(_req: Request, res: Response, next: NextFunction) {
@@ -39,10 +39,14 @@ export class AdminAnalyticsController {
       const today = Date.UTC(year, month, local.getUTCDate());
       const recentSince = new Date(today - 41 * 86400_000 - 7 * 3600_000);
       type RevenueBucket = { _id: string; revenue: number; orders: number };
-      const [totalOrders, pendingOrders, totalProducts, totalCustomers, statuses, revenue, timeline, recentOrders, goods, queueCounts, eventDays] = await Promise.all([
+      const [totalOrders, pendingOrders, totalProducts, totalCustomers, statuses, revenue, processingRev, timeline, recentOrders, goods, queueCounts, eventDays] = await Promise.all([
         Order.countDocuments(), Order.countDocuments({ order_status: "pending" }), Product.countDocuments({ status: true }), User.countDocuments({ role: "customer" }),
         Order.aggregate<{ _id: string; count: number }>([{ $group: { _id: "$order_status", count: { $sum: 1 } } }]),
-        Order.aggregate([{ $match: recognizedOrder }, { $group: { _id: null, revenue: { $sum: { $subtract: ["$final_amount", { $ifNull: ["$refunded_amount", 0] }] } } } }]),
+        Order.aggregate([{ $match: recognizedOrder }, { $group: { _id: null, revenue: { $sum: { $max: [0, { $subtract: ["$final_amount", { $ifNull: ["$refunded_amount", 0] }] }] } } } }]),
+        Order.aggregate<{ _id: null; revenue: number; orders: number }>([
+          { $match: processingRevenueOrder },
+          { $group: { _id: null, revenue: { $sum: { $max: [0, { $subtract: ["$final_amount", { $ifNull: ["$refunded_amount", 0] }] }] } }, orders: { $sum: 1 } } },
+        ]),
         Order.aggregate<{ month: RevenueBucket[]; day: RevenueBucket[] }>([
           { $match: recognizedOrder },
           { $set: { recognized_at: completionDate } },
@@ -86,7 +90,16 @@ export class AdminAnalyticsController {
         return { date, revenue: value?.revenue ?? 0, orders: value?.orders ?? 0 };
       });
       res.json({ status: "success", data: {
-        metrics: { totalOrders, pendingOrders, totalProducts, totalCustomers, totalRevenue: revenue[0]?.revenue ?? 0, lowStockCount: goods.lowStockCount },
+        metrics: {
+          totalOrders,
+          pendingOrders,
+          totalProducts,
+          totalCustomers,
+          totalRevenue: revenue[0]?.revenue ?? 0,
+          processingRevenue: processingRev[0]?.revenue ?? 0,
+          processingRevenueOrders: processingRev[0]?.orders ?? 0,
+          lowStockCount: goods.lowStockCount,
+        },
         queues: Object.fromEntries(Object.keys(orderQueues).map(key => [key, queueCounts[0]?.[key]?.[0]?.total ?? 0])),
         dailyEvents: eventDays,
         ordersByStatus: Object.fromEntries(statuses.map((item) => [item._id, item.count])), monthlyRevenue, dailyRevenue, recentOrders, ...goods,

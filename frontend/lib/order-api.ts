@@ -12,6 +12,16 @@ type CheckoutOptions = {
 
 export type CheckoutQuote = {
   total_product_amount: number;
+  combo_discount_amount?: number;
+  coupon_discount_amount?: number;
+  applied_combos?: {
+    outfit_id: string;
+    title: string;
+    discount_type: "percent" | "fixed";
+    discount_value: number;
+    sets_count: number;
+    discount_amount: number;
+  }[];
   discount_amount: number;
   shipping_fee: number;
   final_amount: number;

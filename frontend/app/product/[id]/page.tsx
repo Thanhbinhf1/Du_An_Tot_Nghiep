@@ -102,7 +102,8 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
   const zoomDialog = useRef<HTMLDialogElement>(null);
-  const { token } = useDemoAuth();
+  const { token, role } = useDemoAuth();
+  const isAdminAccount = role === "admin" || role === "staff";
   const wishlist = useWishlist();
   const { products } = useCatalogProducts();
 
@@ -409,34 +410,47 @@ function ProductDetails({ product, initialColor, initialSize }: { product: Detai
           )}
 
           <div className="product-option-group product-action-buttons">
-            <div className="product-buy-row">
-              {variant && stock > 0 && (
-                <div className="product-quantity-control" aria-label="Chọn số lượng sản phẩm">
-                  <button type="button" aria-label="Giảm số lượng"
-                    disabled={adding || quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
-                  <span aria-live="polite">{quantity}</span>
-                  <button type="button" aria-label="Tăng số lượng"
-                    disabled={adding || quantity >= stock} onClick={() => setQuantity(quantity + 1)}>+</button>
+            {isAdminAccount ? (
+              <div style={{ display: "grid", gap: 10 }}>
+                <p className="small muted" role="status" style={{ margin: 0 }}>
+                  Tài khoản quản trị chỉ xem sản phẩm, không thể thực hiện mua hàng.
+                </p>
+                <Link className="pill-button dark" href="/admin">
+                  Về trang quản trị
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="product-buy-row">
+                  {variant && stock > 0 && (
+                    <div className="product-quantity-control" aria-label="Chọn số lượng sản phẩm">
+                      <button type="button" aria-label="Giảm số lượng"
+                        disabled={adding || quantity <= 1} onClick={() => setQuantity(quantity - 1)}>−</button>
+                      <span aria-live="polite">{quantity}</span>
+                      <button type="button" aria-label="Tăng số lượng"
+                        disabled={adding || quantity >= stock} onClick={() => setQuantity(quantity + 1)}>+</button>
+                    </div>
+                  )}
+                  {token ? (
+                    <button type="button" className="pill-button dark"
+                      disabled={adding || !variant || stock <= 0} onClick={handleAddToCart}>
+                      {adding ? "Đang thêm..." : variant && stock <= 0 ? "Hết hàng" : "Thêm vào giỏ hàng"}
+                    </button>
+                  ) : (
+                    <Link className="pill-button dark" href={`/dang-nhap?returnTo=${encodeURIComponent(returnTo)}`}>Đăng nhập để mua hàng</Link>
+                  )}
                 </div>
-              )}
-              {token ? (
-                <button type="button" className="pill-button dark"
-                  disabled={adding || !variant || stock <= 0} onClick={handleAddToCart}>
-                  {adding ? "Đang thêm..." : variant && stock <= 0 ? "Hết hàng" : "Thêm vào giỏ hàng"}
+                <button
+                  type="button"
+                  className={`product-wishlist-button${favorite ? " active" : ""}`}
+                  aria-pressed={favorite}
+                  disabled={wishlist.loading || wishlist.busy}
+                  onClick={() => void wishlist.toggle(product.id)}
+                >
+                  {favorite ? "♥ Bỏ yêu thích" : "♡ Thêm vào yêu thích"}
                 </button>
-              ) : (
-                <Link className="pill-button dark" href={`/dang-nhap?returnTo=${encodeURIComponent(returnTo)}`}>Đăng nhập để mua hàng</Link>
-              )}
-            </div>
-            <button
-              type="button"
-              className={`product-wishlist-button${favorite ? " active" : ""}`}
-              aria-pressed={favorite}
-              disabled={wishlist.loading || wishlist.busy}
-              onClick={() => void wishlist.toggle(product.id)}
-            >
-              {favorite ? "♥ Bỏ yêu thích" : "♡ Thêm vào yêu thích"}
-            </button>
+              </>
+            )}
           </div>
 
           {wishlist.error && <p role="alert">{wishlist.error}</p>}

@@ -29,6 +29,31 @@ export const fits = {
 export const sizeGenders = ["", "Nam", "Nữ", "Trẻ em", "Em bé", "Unisex"] as const;
 export type SizeGender = typeof sizeGenders[number];
 
+export const ADULT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+export const KIDS_AGE_SIZES = [
+  "3-4Y(100)",
+  "4-5Y(110)",
+  "6-7Y(120)",
+  "8-9Y(130)",
+  "10-11Y(140)",
+  "12-13Y(150)",
+  "14Y(160)",
+] as const;
+export const BABY_MONTH_SIZES = [
+  "0-3 Tháng (50)",
+  "3-6 Tháng (60)",
+  "6-12 Tháng (70)",
+  "12-18 Tháng (80)",
+  "18-24 Tháng (90)",
+  "2-3 Tuổi (100)",
+] as const;
+
+export function sizePresetsForGender(gender?: string): readonly string[] {
+  if (gender === "Trẻ em") return KIDS_AGE_SIZES;
+  if (gender === "Em bé") return BABY_MONTH_SIZES;
+  return ADULT_SIZES;
+}
+
 export function sizeGenderLabel(gender?: string) {
   return gender ? gender : "Dùng chung";
 }

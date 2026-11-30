@@ -12,6 +12,7 @@ import InventoryMovement from "../models/inventoryMovementModel.js";
 import Order from "../models/orderModel.js";
 import OrderDetail from "../models/orderDetailModel.js";
 import OrderStatusHistory from "../models/orderStatusHistoryModel.js";
+import AfterSale from "../models/afterSaleModel.js";
 import Coupon from "../models/couponModel.js";
 import User from "../models/userModel.js";
 import Payment from "../models/paymentModel.js";
@@ -265,6 +266,191 @@ export class AdminController {
     }
   }
 
+  static async getCashflowSummary(req: Request, res: Response, next: NextFunction) {
+    try {
+      const codFilterParam = typeof req.query.cod_status === "string" ? req.query.cod_status.trim() : "pending";
+
+      const codListFilter: Record<string, unknown> = {
+        payment_method: "COD",
+        payment_status: { $in: ["success", "refunded"] },
+        order_status: { $in: ["delivered", "completed"] },
+      };
+      if (codFilterParam === "pending") {
+        codListFilter["cod_settlement.settled_at"] = { $exists: false };
+      } else if (codFilterParam === "settled") {
+        codListFilter["cod_settlement.settled_at"] = { $exists: true };
+      }
+
+      const openOnlineStatuses = ["pending", "processing", "preparing", "shipping", "delivered", "delivery_failed", "returning"];
+      const refundedExpr = { $ifNull: ["$refunded_amount", { $ifNull: ["$refund.amount", 0] }] };
+      const netExpr = { $max: [0, { $subtract: [{ $ifNull: ["$final_amount", 0] }, refundedExpr] }] };
+
+      const [orderFacetResult, afterSalePendingResult, codOrders] = await Promise.all([
+        Order.aggregate([
+          {
+            $facet: {
+              netSettled: [
+                {
+                  $match: {
+                    $or: [
+                      { payment_method: { $ne: "COD" }, payment_status: "success", order_status: "completed" },
+                      { payment_method: "COD", "cod_settlement.settled_at": { $exists: true } },
+                    ],
+                  },
+                },
+                { $group: { _id: null, amount: { $sum: netExpr }, count: { $sum: 1 } } },
+              ],
+              holdingOnline: [
+                { $match: { payment_method: { $ne: "COD" }, payment_status: "success", order_status: { $in: openOnlineStatuses } } },
+                { $group: { _id: null, amount: { $sum: netExpr }, count: { $sum: 1 } } },
+              ],
+              codPending: [
+                {
+                  $match: {
+                    payment_method: "COD",
+                    payment_status: { $in: ["success", "refunded"] },
+                    order_status: { $in: ["delivered", "completed"] },
+                    "cod_settlement.settled_at": { $exists: false },
+                  },
+                },
+                // Carrier owes the full collected COD amount; store refunds customer separately.
+                { $group: { _id: null, amount: { $sum: { $ifNull: ["$final_amount", 0] } }, count: { $sum: 1 } } },
+              ],
+              codInTransit: [
+                { $match: { payment_method: "COD", order_status: "shipping" } },
+                { $group: { _id: null, amount: { $sum: { $ifNull: ["$final_amount", 0] } }, count: { $sum: 1 } } },
+              ],
+              refundedTotal: [
+                { $group: { _id: null, amount: { $sum: refundedExpr } } },
+              ],
+              pendingOrderRefunds: [
+                {
+                  $match: {
+                    payment_method: { $ne: "COD" },
+                    payment_status: "success",
+                    order_status: { $in: ["cancelled", "returned"] },
+                    $expr: { $lt: [refundedExpr, { $ifNull: ["$final_amount", 0] }] },
+                  },
+                },
+                { $group: { _id: null, amount: { $sum: netExpr }, count: { $sum: 1 } } },
+              ],
+            },
+          },
+        ]),
+        AfterSale.aggregate([
+          { $match: { type: "refund", stage: { $in: ["awaiting_refund", "refund_failed"] } } },
+          { $group: { _id: null, amount: { $sum: { $ifNull: ["$refund.amount", 0] } }, count: { $sum: 1 } } },
+        ]),
+        Order.find(codListFilter)
+          .select("receiver_name receiver_phone final_amount shipping_fee tracking_number order_status delivered_at completed_at created_at cod_settlement")
+          .sort({ delivered_at: -1, created_at: -1 })
+          .limit(60)
+          .lean(),
+      ]);
+
+      const facets = orderFacetResult[0] ?? {};
+      const afterSalePending = afterSalePendingResult[0] ?? { amount: 0, count: 0 };
+      const orderPendingRefund = facets.pendingOrderRefunds?.[0] ?? { amount: 0, count: 0 };
+
+      res.json({
+        status: "success",
+        data: {
+          summary: {
+            net_settled_revenue: facets.netSettled?.[0]?.amount ?? 0,
+            net_settled_count: facets.netSettled?.[0]?.count ?? 0,
+            holding_online_amount: facets.holdingOnline?.[0]?.amount ?? 0,
+            holding_online_count: facets.holdingOnline?.[0]?.count ?? 0,
+            cod_pending_settlement_amount: facets.codPending?.[0]?.amount ?? 0,
+            cod_pending_settlement_count: facets.codPending?.[0]?.count ?? 0,
+            cod_in_transit_amount: facets.codInTransit?.[0]?.amount ?? 0,
+            cod_in_transit_count: facets.codInTransit?.[0]?.count ?? 0,
+            refunded_total: facets.refundedTotal?.[0]?.amount ?? 0,
+            pending_refund_amount: (orderPendingRefund.amount ?? 0) + (afterSalePending.amount ?? 0),
+            pending_refund_count: (orderPendingRefund.count ?? 0) + (afterSalePending.count ?? 0),
+          },
+          cod_orders: codOrders,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async settleCodOrder(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) throw new AppError("Bạn chưa đăng nhập.", 401);
+      const { orderId } = req.params;
+      if (typeof orderId !== "string" || !mongoose.isObjectIdOrHexString(orderId)) {
+        throw new AppError("Mã đơn hàng không hợp lệ.", 400);
+      }
+      const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+      if (reference.length < 3 || reference.length > 100) {
+        throw new AppError("Vui lòng nhập mã phiếu đối soát / mã giao dịch ngân hàng (3–100 ký tự).", 400);
+      }
+      const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+
+      const actorId = req.user._id;
+      const updated = await mongoose.connection.transaction(async (session) => {
+        const order = await Order.findById(orderId).session(session);
+        if (!order) throw new AppError("Không tìm thấy đơn hàng.", 404);
+        if (order.payment_method !== "COD") {
+          throw new AppError("Chỉ đơn hàng COD mới cần xác nhận đối soát vận chuyển.", 400);
+        }
+        if (!["success", "refunded"].includes(order.payment_status) || !["delivered", "completed"].includes(order.order_status)) {
+          throw new AppError("Đơn COD chưa giao thành công / chưa thu tiền từ khách nên chưa thể đối soát.", 409);
+        }
+        if (order.cod_settlement?.settled_at) {
+          throw new AppError(`Đơn này đã được đối soát trước đó (mã: ${order.cod_settlement.reference}).`, 409);
+        }
+
+        const settledAt = new Date();
+        // Carrier collected full final_amount from customer at delivery
+        const carrierAmount = order.final_amount;
+        const settledOrder = await Order.findOneAndUpdate(
+          {
+            _id: order._id,
+            payment_method: "COD",
+            payment_status: { $in: ["success", "refunded"] },
+            order_status: { $in: ["delivered", "completed"] },
+            "cod_settlement.settled_at": { $exists: false },
+          },
+          {
+            $set: {
+              cod_settlement: {
+                amount: carrierAmount,
+                reference,
+                note,
+                settled_at: settledAt,
+                by: actorId,
+              },
+            },
+          },
+          { returnDocument: "after", session },
+        );
+
+        if (!settledOrder) {
+          throw new AppError("Đơn COD này vừa được người khác xác nhận đối soát.", 409);
+        }
+
+        await OrderStatusHistory.create(
+          [{
+            order_id: order._id,
+            status: order.order_status,
+            note: `Đã đối soát tiền COD về tài khoản cửa hàng (${carrierAmount.toLocaleString("vi-VN")} đ) — Mã chứng từ: ${reference}${note ? ` · ${note}` : ""}`,
+            changed_by: actorId,
+          }],
+          { session },
+        );
+
+        return settledOrder;
+      });
+
+      res.json({ status: "success", message: "Đã xác nhận đối soát tiền COD thành công.", data: updated });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // 5. QUẢN LÝ ĐÁNH GIÁ SẢN PHẨM (REVIEWS)
   static async getReviews(req: Request, res: Response, next: NextFunction) {
     try {
@@ -347,7 +533,7 @@ export class AdminController {
         const values = { title, image, description, style, occasion, ...(gallery === undefined ? {} : { gallery }),
           discount_type: discountType as "fixed" | "percent", discount_value: discountValue, is_active: isActive };
         if (id) {
-          outfit = await Outfit.findByIdAndUpdate(id, values, { session, new: true, runValidators: true });
+          outfit = await Outfit.findByIdAndUpdate(id, values, { session, returnDocument: "after", runValidators: true });
           if (!outfit) throw new AppError("Không tìm thấy Outfit.", 404);
         } else {
           const created = await Outfit.create([values], { session });
@@ -421,10 +607,10 @@ export class AdminController {
       const unset = Object.fromEntries(optional.filter((key) => row[key] === undefined).map((key) => [key, 1]));
       const record = isProduct
         ? id
-          ? await ProductSizeChart.findByIdAndUpdate(id, { $set: { ...row, product_id: targetId }, $unset: unset }, { new: true, runValidators: true })
+          ? await ProductSizeChart.findByIdAndUpdate(id, { $set: { ...row, product_id: targetId }, $unset: unset }, { returnDocument: "after", runValidators: true })
           : await ProductSizeChart.create({ ...row, product_id: targetId })
         : id
-          ? await SizeRecommendation.findByIdAndUpdate(id, { $set: { ...row, category_id: targetId, gender }, $unset: unset }, { new: true, runValidators: true })
+          ? await SizeRecommendation.findByIdAndUpdate(id, { $set: { ...row, category_id: targetId, gender }, $unset: unset }, { returnDocument: "after", runValidators: true })
           : await SizeRecommendation.create({ ...row, category_id: targetId, gender });
 
       if (!record) throw new AppError("Không tìm thấy cấu hình size.", 404);
@@ -560,7 +746,7 @@ export class AdminController {
       const updated = await Setting.findOneAndUpdate(
         { key: "store_config" },
         { $set: updates },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: "after", runValidators: true },
       );
       res.json({ status: "success", message: "Đã lưu cài đặt cửa hàng.", data: updated.value });
     } catch (error) {
@@ -697,6 +883,9 @@ export class AdminController {
         status: req.body.status !== false,
       };
       const couponId = req.params.id;
+      if (couponId !== undefined && (typeof couponId !== "string" || !mongoose.isObjectIdOrHexString(couponId))) {
+        throw new AppError("ID mã giảm giá không hợp lệ.", 400);
+      }
       const coupon = couponId
         ? await Coupon.findOneAndUpdate({ _id: couponId, used_count: { $not: { $gt: usageLimit } } }, values, { returnDocument: "after", runValidators: true })
         : await Coupon.create(values);
@@ -747,7 +936,7 @@ export class AdminController {
           slug: categorySlug(name),
           ...(typeof req.body.description === "string" ? { description: req.body.description.trim() } : {}),
         },
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       );
       if (!category) throw new AppError("Không tìm thấy danh mục.", 404);
       res.json({ status: "success", data: category });
@@ -793,7 +982,7 @@ export class AdminController {
     try {
       const product = await mongoose.connection.transaction(async session=>{
         await lockCategoryTree(session);
-        return StorefrontProduct.findByIdAndUpdate(req.params.id,await productInput(req.body,session),{session,new:true,runValidators:true});
+        return StorefrontProduct.findByIdAndUpdate(req.params.id,await productInput(req.body,session),{session,returnDocument:"after",runValidators:true});
       });
       if(product)await product.populate("category_id","name slug");
       if (!product) throw new AppError("Không tìm thấy sản phẩm.", 404);

@@ -11,6 +11,8 @@ export type Outfit = {
   occasion?: string;
   gallery?: string[];
   image: string;
+  discount_type?: "percent" | "fixed";
+  discount_value?: number;
   product_ids: string[];
   size_guide_product_ids?: string[];
 };

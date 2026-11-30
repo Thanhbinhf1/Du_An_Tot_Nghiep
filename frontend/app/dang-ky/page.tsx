@@ -43,7 +43,7 @@ export default function DangKyPage() {
         token: string;
       }>(response);
       signIn(user.email, user.role, user.token, true);
-      router.push("/profile");
+      router.push("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể tạo tài khoản.");
     } finally {
@@ -161,7 +161,7 @@ export default function DangKyPage() {
         {error && <p className={styles.loginError} role="alert">{error}</p>}
       </form>
 
-      <GoogleSignIn signUp acceptedTerms={acceptedTerms} />
+      <GoogleSignIn signUp acceptedTerms={acceptedTerms} redirectTo="/" />
 
       <p className={styles.switch}>
         Đã có tài khoản? <Link href="/dang-nhap">Đăng nhập ngay</Link>

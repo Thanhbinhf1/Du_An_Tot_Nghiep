@@ -70,3 +70,24 @@ export const protect = async (
     next(error);
   }
 };
+
+export const requireCustomerOnly = (
+  req: AuthRequest,
+  _res: Response,
+  next: NextFunction,
+) => {
+  if (!req.user) {
+    return next(
+      new AppError("Bạn chưa đăng nhập. Vui lòng đăng nhập để truy cập!", 401),
+    );
+  }
+  if (req.user.role === "admin" || req.user.role === "staff") {
+    return next(
+      new AppError(
+        "Tài khoản quản trị không được phép mua hàng. Vui lòng đăng nhập bằng tài khoản khách hàng.",
+        403,
+      ),
+    );
+  }
+  return next();
+};

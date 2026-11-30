@@ -18,11 +18,22 @@ import {
 import "./cart.css";
 
 export default function CartPage() {
-  const { token, isHydrated } = useDemoAuth();
+  const { token, role, isHydrated } = useDemoAuth();
   if (!isHydrated) {
     return (
       <div className="container">
         <p>Đang kiểm tra đăng nhập...</p>
+      </div>
+    );
+  }
+  if (role === "admin" || role === "staff") {
+    return (
+      <div className="container checkout-empty">
+        <h1 className="page-title">Giỏ hàng</h1>
+        <p>Tài khoản quản trị không được phép mua hàng. Vui lòng đăng nhập bằng tài khoản khách hàng nếu muốn đặt đơn.</p>
+        <Link href="/admin" className="pill-button dark">
+          Về trang quản trị
+        </Link>
       </div>
     );
   }
@@ -287,6 +298,9 @@ function CartContent({ token }: { token: string }) {
             <OrderSummary
               total={cart?.total_price ?? 0}
               itemCount={cart?.total_quantity ?? 0}
+              comboDiscount={cart?.combo_discount_amount ?? 0}
+              appliedCombos={cart?.applied_combos ?? []}
+              upsellHints={cart?.upsell_hints ?? []}
             />
           </div>
         </div>

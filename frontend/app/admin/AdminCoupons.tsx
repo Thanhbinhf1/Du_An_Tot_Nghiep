@@ -147,8 +147,14 @@ export default function AdminCoupons({ request, isAdmin }: { request: AdminReque
 
   return <>
     <div className="admin-adminlist-header">
-      <p className="admin-muted">Theo dõi chương trình, điều kiện áp dụng và lượt sử dụng.</p>
-      <button className="admin-button admin-inline-icon" type="button" onClick={() => open("new")}><AdminIcon name="plus" /> Tạo mã giảm giá</button>
+      <p className="admin-muted">
+        {isAdmin
+          ? "Theo dõi chương trình, điều kiện áp dụng và lượt sử dụng."
+          : "Chế độ xem — chỉ Quản trị viên mới được tạo hoặc chỉnh sửa mã giảm giá."}
+      </p>
+      {isAdmin && (
+        <button className="admin-button admin-inline-icon" type="button" onClick={() => open("new")}><AdminIcon name="plus" /> Tạo mã giảm giá</button>
+      )}
     </div>
     <section className="admin-metric-grid" aria-label="Thống kê mã giảm giá">
       {stats.map(({ label, value, icon, tone }) => <div className="admin-metric-card" key={label}>
@@ -172,9 +178,9 @@ export default function AdminCoupons({ request, isAdmin }: { request: AdminReque
       </div>
       <div className="admin-table-wrap" role="region" aria-label="Bảng mã giảm giá" tabIndex={0}>
         <table className="admin-table admin-coupon-table">
-          <thead><tr><th>Mã</th><th>Mức giảm</th><th>Điều kiện</th><th>Đã dùng / Giới hạn</th><th>Thời hạn (giờ Việt Nam)</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Mức giảm</th><th>Điều kiện</th><th>Đã dùng / Giới hạn</th><th>Thời hạn (giờ Việt Nam)</th><th>Trạng thái</th>{isAdmin && <th>Thao tác</th>}</tr></thead>
           <tbody>
-            {loading || loadError || !shown.length ? <tr><td colSpan={7}>
+            {loading || loadError || !shown.length ? <tr><td colSpan={isAdmin ? 7 : 6}>
               <AdminFeedback kind={loading ? "loading" : loadError ? "error" : "empty"} message={loading ? "Đang tải mã giảm giá…" : loadError || "Không có mã khớp bộ lọc."} onRetry={loadError ? refresh : undefined} />
             </td></tr> : shown.slice((visiblePage - 1) * limit, visiblePage * limit).map(({ coupon, state: status }) => <tr key={coupon._id}>
               <td><strong>{coupon.code}</strong></td>
@@ -183,10 +189,12 @@ export default function AdminCoupons({ request, isAdmin }: { request: AdminReque
               <td>{coupon.used_count ?? 0} / {coupon.usage_limit}</td>
               <td>{dateLabel(coupon.start_date)}<br /><small>Đến {dateLabel(coupon.end_date)}</small></td>
               <td><span className={"admin-data-pill tone-" + couponStates[status].tone}>{couponStates[status].label}</span></td>
-              <td><div className="admin-actions">
-                <button type="button" disabled={busy} onClick={() => open(coupon)} aria-label={"Sửa " + coupon.code}>Sửa</button>
-                {isAdmin && !coupon.used_count && <button type="button" className="danger-btn" disabled={busy} onClick={() => { setActionError(""); setNotice(""); setConfirmDelete(coupon); }} aria-label={"Xóa " + coupon.code}>Xóa</button>}
-              </div></td>
+              {isAdmin && (
+                <td><div className="admin-actions">
+                  <button type="button" disabled={busy} onClick={() => open(coupon)} aria-label={"Sửa " + coupon.code}>Sửa</button>
+                  {!coupon.used_count && <button type="button" className="danger-btn" disabled={busy} onClick={() => { setActionError(""); setNotice(""); setConfirmDelete(coupon); }} aria-label={"Xóa " + coupon.code}>Xóa</button>}
+                </div></td>
+              )}
             </tr>)}
           </tbody>
         </table>

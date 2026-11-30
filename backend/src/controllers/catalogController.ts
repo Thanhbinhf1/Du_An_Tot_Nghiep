@@ -42,7 +42,7 @@ export class CatalogController {
 
   static async getOutfits(_req: Request, res: Response, next: NextFunction) {
     try {
-      const outfits = await Outfit.find({ is_active: true }).select("title description image style occasion gallery").sort({ created_at: -1 }).lean();
+      const outfits = await Outfit.find({ is_active: true }).select("title description image style occasion gallery discount_type discount_value").sort({ created_at: -1 }).lean();
       const details = await OutfitDetail.find({ outfit_id: { $in: outfits.map((outfit) => outfit._id) } })
         .select("outfit_id product_id").sort({ display_order: 1 }).lean();
       const products = await Product.find({ _id: { $in: details.map((detail) => detail.product_id) }, status: true })

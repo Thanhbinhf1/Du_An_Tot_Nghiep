@@ -22,7 +22,7 @@ export async function sizeScope(input: Record<string, unknown>) {
   const requestedGender = input.gender === undefined || input.gender === "" ? "" : readSizeGender(input.gender);
   if (!productId && !requestedCategory) throw new AppError("Vui lòng chọn danh mục hoặc sản phẩm.", 400);
   const product = productId
-    ? await Product.findOne({ _id: productId, status: true }).select("name category_id gender").lean()
+    ? await Product.findOne({ _id: productId, status: true, publication_state: { $nin: ["draft", "hidden"] } }).select("name category_id gender").lean()
     : null;
   if (productId && (!product || (requestedCategory && !requestedCategory.equals(product.category_id)))) {
     throw new AppError("Sản phẩm không thuộc danh mục hoặc đã ngừng bán.", 404);
@@ -32,7 +32,7 @@ export async function sizeScope(input: Record<string, unknown>) {
   const category = categoryId && visibleCategoryIds(categories).has(String(categoryId))
     ? categories.find((entry) => categoryId.equals(entry._id))
     : undefined;
-  if (!product && !category) throw new AppError("Danh mục không còn hiển thị.", 404);
+  if ((!product && !category) || (categoryId && !category)) throw new AppError("Danh mục không còn hiển thị.", 404);
   const [productRows, allCategoryRows] = await Promise.all([
     productId ? ProductSizeChart.find({ product_id: productId }).lean() : [],
     category?._id ? SizeRecommendation.find({ category_id: category._id }).lean() : [],

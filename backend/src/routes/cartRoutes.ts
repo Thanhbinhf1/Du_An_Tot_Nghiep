@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { normalizeRequestBody } from "../middlewares/requestBodyMiddleware.js";
-import { protect } from "../middlewares/authMiddleware.js";
+import { protect, requireCustomerOnly } from "../middlewares/authMiddleware.js";
 import { CartController } from "../controllers/cartController.js";
 
 const router = Router();
@@ -11,11 +11,11 @@ router.use(protect);
 // Xem giỏ hàng
 router.get("/", CartController.getCart);
 
-// Thêm sản phẩm
-router.post("/items", CartController.addItem);
+// Thêm sản phẩm (chỉ khách hàng)
+router.post("/items", requireCustomerOnly, CartController.addItem);
 
-// Cập nhật số lượng
-router.patch("/items/:itemId", CartController.updateItem);
+// Cập nhật số lượng (chỉ khách hàng)
+router.patch("/items/:itemId", requireCustomerOnly, CartController.updateItem);
 
 // Xóa một sản phẩm
 router.delete("/items/:itemId", CartController.deleteItem);

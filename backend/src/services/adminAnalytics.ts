@@ -5,6 +5,15 @@ import ProductVariant from "../models/productVariantModel.js";
 import Product from "../models/productModel.js";
 
 export const recognizedOrder = { order_status: "completed", payment_status: "success" };
+// Doanh thu đang xử lý: đơn Online đã thanh toán hoặc đơn COD đang trong luồng xử lý/giao/đã giao chưa hoàn thành.
+// Khi đơn chuyển sang "completed" + "success", giá trị này tự động chuyển sang Tổng doanh thu.
+export const processingRevenueOrder = {
+  order_status: { $in: ["pending", "processing", "preparing", "shipping", "delivered"] },
+  $or: [
+    { payment_method: { $ne: "COD" }, payment_status: "success" },
+    { payment_method: "COD", payment_status: { $in: ["pending", "success"] } },
+  ],
+};
 export const completionDate = "$completed_at";
 
 // Bán chạy chỉ tính số lượng đã giao và thu tiền, trong 30 ngày; không tính đơn đặt/hủy/hoàn.

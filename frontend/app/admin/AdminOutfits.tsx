@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { resolveProductImage } from "@/lib/api";
-import { garmentKeys, garmentMeasurements, measurements, sizeGenderLabel, sizeGenders, type SizeGender, type SizeRow } from "@/lib/size-guide";
+import { garmentKeys, garmentMeasurements, measurements, sizeGenderLabel, sizeGenders, sizePresetsForGender, type SizeGender, type SizeRow } from "@/lib/size-guide";
 import type { AdminPaginatedRequest, AdminRequest } from "./ProductVariantsManager";
 
 type OutfitItem = {
@@ -342,6 +342,7 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
 
         return (
           <>
+            {isAdmin ? (
             <form onSubmit={handleSaveOutfit} className="outfit-builder-grid">
               {/* LEFT COLUMN: INFO & PRODUCT PICKER */}
               <div className="outfit-builder-main">
@@ -686,6 +687,11 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
                 </div>
               </div>
             </form>
+            ) : (
+              <p className="admin-muted" style={{ marginBottom: 14 }}>
+                Chế độ xem — chỉ Quản trị viên mới được tạo hoặc chỉnh sửa bộ phối Lookbook.
+              </p>
+            )}
 
             <div className="admin-panel" style={{ marginTop: "20px" }}>
               <div className="admin-panel-heading">
@@ -758,38 +764,42 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
                             ))}
                           </td>
                           <td style={{ textAlign: "right" }}>
-                            <div className="admin-actions" style={{ justifyContent: "flex-end" }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingOutfitId(o._id);
-                                  setOutfitForm({
-                                    title: o.title,
-                                    image: o.image,
-                                    description: o.description ?? "",
-                                    style: o.style ?? "",
-                                    occasion: o.occasion ?? "",
-                                    galleryText: o.gallery?.join("\n") ?? "",
-                                    discount_type: o.discount_type,
-                                    discount_value: o.discount_value,
-                                    is_active: o.is_active,
-                                    product_ids: o.items
-                                      .map((it) => it.product_id?._id)
-                                      .filter(Boolean) as string[],
-                                  });
-                                  window.scrollTo({ top: 0, behavior: "smooth" });
-                                }}
-                              >
-                                Sửa
-                              </button>
-                              <button
-                                type="button"
-                                className="danger-btn"
-                                onClick={() => void handleDeleteOutfit(o._id)}
-                              >
-                                Xóa
-                              </button>
-                            </div>
+                            {isAdmin ? (
+                              <div className="admin-actions" style={{ justifyContent: "flex-end" }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingOutfitId(o._id);
+                                    setOutfitForm({
+                                      title: o.title,
+                                      image: o.image,
+                                      description: o.description ?? "",
+                                      style: o.style ?? "",
+                                      occasion: o.occasion ?? "",
+                                      galleryText: o.gallery?.join("\n") ?? "",
+                                      discount_type: o.discount_type,
+                                      discount_value: o.discount_value,
+                                      is_active: o.is_active,
+                                      product_ids: o.items
+                                        .map((it) => it.product_id?._id)
+                                        .filter(Boolean) as string[],
+                                    });
+                                    window.scrollTo({ top: 0, behavior: "smooth" });
+                                  }}
+                                >
+                                  Sửa
+                                </button>
+                                <button
+                                  type="button"
+                                  className="danger-btn"
+                                  onClick={() => void handleDeleteOutfit(o._id)}
+                                >
+                                  Xóa
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="admin-muted" style={{ fontSize: 12 }}>Chỉ xem</span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -805,6 +815,7 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
       {/* 2. SIZE RECOMMENDATION RULES TAB */}
       {activeSubTab === "size" && (
         <>
+          {isAdmin ? (
           <div className="admin-panel size-rule-panel">
             <div className="size-rule-head">
               <div>
@@ -891,21 +902,35 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
                 </label>
 
                 <div className="size-field">
-                  <label htmlFor="size-rule-input"><span>Kích cỡ (Size) *</span></label>
+                  <label htmlFor="size-rule-input">
+                    <span>
+                      {sizeScope === "category" && sizeForm.gender === "Trẻ em"
+                        ? "Độ tuổi (Trẻ em) *"
+                        : sizeScope === "category" && sizeForm.gender === "Em bé"
+                          ? "Tháng tuổi (Em bé) *"
+                          : "Kích cỡ (Size) *"}
+                    </span>
+                  </label>
                   <input
                     id="size-rule-input"
                     required
                     maxLength={32}
-                    placeholder="VD: S, M, L, XL…"
+                    placeholder={
+                      sizeScope === "category" && sizeForm.gender === "Trẻ em"
+                        ? "VD: 4-5Y(110), 6-7Y(120)…"
+                        : sizeScope === "category" && sizeForm.gender === "Em bé"
+                          ? "VD: 6-12 Tháng (70), 12-18 Tháng (80)…"
+                          : "VD: S, M, L, XL…"
+                    }
                     value={sizeForm.size}
                     onChange={(event) => setSizeForm({ ...sizeForm, size: event.target.value })}
                   />
                   <div className="size-presets">
-                    {["XS", "S", "M", "L", "XL", "XXL"].map((preset) => (
+                    {sizePresetsForGender(sizeScope === "category" ? sizeForm.gender : undefined).map((preset) => (
                       <button
                         key={preset}
                         type="button"
-                        className={sizeForm.size.toUpperCase() === preset ? "is-active" : ""}
+                        className={sizeForm.size.toUpperCase() === preset.toUpperCase() ? "is-active" : ""}
                         onClick={() => setSizeForm({ ...sizeForm, size: preset })}
                       >
                         {preset}
@@ -1014,6 +1039,11 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
               </div>
             </form>
           </div>
+          ) : (
+            <p className="admin-muted" style={{ marginBottom: 14 }}>
+              Chế độ xem — chỉ Quản trị viên mới được chỉnh sửa bảng quy tắc tư vấn size.
+            </p>
+          )}
 
           <div className="admin-panel">
             <div className="admin-panel-heading">
@@ -1136,27 +1166,31 @@ export default function AdminOutfits({ request, paginatedRequest, isAdmin }: { r
                               </>
                             )}
                             <td style={{ textAlign: "right" }}>
-                              <div className="admin-actions" style={{ justifyContent: "flex-end" }}>
-                                <button type="button" disabled={busy} onClick={() => {
-                                  const { category_id, product_id, scope, _id, ...rule } = r;
-                                  setEditingSizeId(_id);
-                                  setSizeScope(scope === "product" ? "product" : "category");
-                                  setSizeForm({
-                                    ...rule,
-                                    gender: rule.gender ?? "",
-                                    category_id: category_id?._id ?? "",
-                                    product_id: product_id?._id ?? "",
-                                  });
-                                }}>Sửa</button>
-                                <button
-                                  type="button"
-                                  className="danger-btn"
-                                  disabled={busy}
-                                  onClick={() => void handleDeleteSizeRule(r._id)}
-                                >
-                                  Xóa
-                                </button>
-                              </div>
+                              {isAdmin ? (
+                                <div className="admin-actions" style={{ justifyContent: "flex-end" }}>
+                                  <button type="button" disabled={busy} onClick={() => {
+                                    const { category_id, product_id, scope, _id, ...rule } = r;
+                                    setEditingSizeId(_id);
+                                    setSizeScope(scope === "product" ? "product" : "category");
+                                    setSizeForm({
+                                      ...rule,
+                                      gender: rule.gender ?? "",
+                                      category_id: category_id?._id ?? "",
+                                      product_id: product_id?._id ?? "",
+                                    });
+                                  }}>Sửa</button>
+                                  <button
+                                    type="button"
+                                    className="danger-btn"
+                                    disabled={busy}
+                                    onClick={() => void handleDeleteSizeRule(r._id)}
+                                  >
+                                    Xóa
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="admin-muted" style={{ fontSize: 12 }}>Chỉ xem</span>
+                              )}
                             </td>
                           </tr>
                         ))

@@ -4,6 +4,7 @@ import { AppError } from "../middlewares/AppError.js";
 import Coupon from "../models/couponModel.js";
 import Setting from "../models/settingModel.js";
 import type { IAddress } from "../models/addressModel.js";
+import { evaluateOutfitCombos, type ComboPricingLine } from "./outfitComboPricing.js";
 
 export const SHIPPING_DEFAULTS = {
   free_shipping_threshold: 500_000,
@@ -25,6 +26,7 @@ export function readCheckoutOptions(body: Record<string, unknown>): { method: "S
 
 export type CheckoutSnapshotLine = {
   id: string;
+  product_id?: string;
   variant_id: string;
   sku: string;
   size: string;
@@ -60,7 +62,12 @@ export function checkoutSnapshot(
 
 export async function calculateCheckoutPrice(
   subtotal: number,
-  options: { method: "Standard" | "Express" | "Pickup"; code: string; location?: { province_code?: number | undefined; ward_code?: number | undefined } | null },
+  options: {
+    method: "Standard" | "Express" | "Pickup";
+    code: string;
+    location?: { province_code?: number | undefined; ward_code?: number | undefined } | null;
+    lines?: ComboPricingLine[];
+  },
   session?: ClientSession,
 ) {
   const setting = await Setting.findOne({ key: "store_config" }).session(session ?? null).lean();
@@ -79,20 +86,32 @@ export async function calculateCheckoutPrice(
       : SHIPPING_DEFAULTS[key];
   };
   const freeShippingThreshold = amount("free_shipping_threshold");
-  const standardFee = subtotal >= freeShippingThreshold ? 0 : amount("standard_shipping_fee");
-  const expressFee = amount("express_shipping_fee");
-  const shippingFee = options.method === "Pickup" ? 0 : options.method === "Express" ? expressFee : standardFee;
-  const { couponId, discount } = options.code
-    ? await calculateCouponDiscount(options.code, subtotal, session)
+
+  const combo = options.lines?.length
+    ? await evaluateOutfitCombos(options.lines, { session })
+    : { combo_discount_amount: 0, applied_combos: [], upsell_hints: [] };
+  const comboDiscount = Math.min(subtotal, combo.combo_discount_amount);
+  const subtotalAfterCombo = Math.max(0, subtotal - comboDiscount);
+
+  const { couponId, discount: couponDiscount } = options.code
+    ? await calculateCouponDiscount(options.code, subtotalAfterCombo, session)
     : { couponId: null, discount: 0 };
 
-  const finalAmount = subtotal - discount + shippingFee;
+  const discount = Math.min(subtotal, comboDiscount + couponDiscount);
+  const netProductAmount = Math.max(0, subtotal - discount);
+  const standardFee = netProductAmount >= freeShippingThreshold ? 0 : amount("standard_shipping_fee");
+  const expressFee = amount("express_shipping_fee");
+  const shippingFee = options.method === "Pickup" ? 0 : options.method === "Express" ? expressFee : standardFee;
+  const finalAmount = netProductAmount + shippingFee;
   if (!Number.isSafeInteger(finalAmount) || finalAmount < 0) {
     throw new AppError("Tổng tiền không hợp lệ.", 400);
   }
   return {
     couponId,
     total_product_amount: subtotal,
+    combo_discount_amount: comboDiscount,
+    coupon_discount_amount: couponDiscount,
+    applied_combos: combo.applied_combos,
     discount_amount: discount,
     shipping_fee: shippingFee,
     final_amount: finalAmount,

@@ -111,8 +111,10 @@ router.patch("/users/:id/status", requireAdmin, AdminCustomerController.block);
 router.patch("/customers/:id/role", requireAdmin, AdminCustomerController.role);
 router.patch("/customers/:id/block", requireAdmin, AdminCustomerController.block);
 
-// 5. Payments
+// 5. Payments & Cashflow Reconciliation
 router.get("/payments", AdminController.getPayments);
+router.get("/payments/cashflow", AdminController.getCashflowSummary);
+router.post("/payments/cod-settle/:orderId", requireAdmin, AdminController.settleCodOrder);
 
 // 6. Reviews & Comments
 router.get("/reviews", AdminController.getReviews);
@@ -123,17 +125,17 @@ router.patch("/blocked-words/:id", requireAdmin, ReviewModerationController.togg
 router.get("/review-reports", ReviewReportController.list);
 router.patch("/review-reports/:id/dismiss", ReviewReportController.dismiss);
 
-// 7. Outfits & Lookbooks
+// 7. Outfits & Lookbooks (Mutations are Admin-only)
 router.get("/outfits", AdminController.getOutfits);
-router.post("/outfits", AdminController.saveOutfit);
-router.put("/outfits/:id", AdminController.saveOutfit);
-router.delete("/outfits/:id", AdminController.deleteOutfit);
+router.post("/outfits", requireAdmin, AdminController.saveOutfit);
+router.put("/outfits/:id", requireAdmin, AdminController.saveOutfit);
+router.delete("/outfits/:id", requireAdmin, AdminController.deleteOutfit);
 
-// 8. Size Recommendations
+// 8. Size Recommendations (Mutations are Admin-only)
 router.get("/size-recommendations", AdminController.getSizeRecommendations);
-router.post("/size-recommendations", AdminController.saveSizeRecommendation);
-router.put("/size-recommendations/:id", AdminController.saveSizeRecommendation);
-router.delete("/size-recommendations/:id", AdminController.deleteSizeRecommendation);
+router.post("/size-recommendations", requireAdmin, AdminController.saveSizeRecommendation);
+router.put("/size-recommendations/:id", requireAdmin, AdminController.saveSizeRecommendation);
+router.delete("/size-recommendations/:id", requireAdmin, AdminController.deleteSizeRecommendation);
 
 // 9. Store Settings (Admin-only for updates)
 router.get("/settings", AdminController.getSettings);
@@ -141,10 +143,10 @@ router.put("/settings", requireAdmin, AdminController.updateSettings);
 router.get("/storefront-content/home", requireAdmin, StorefrontContentController.adminHero);
 router.put("/storefront-content/home", requireAdmin, StorefrontContentController.publishHero);
 
-// 10. Coupons (Delete is Admin-only)
+// 10. Coupons (Mutations are Admin-only)
 router.get("/coupons", AdminController.getCoupons);
-router.post("/coupons", AdminController.saveCoupon);
-router.put("/coupons/:id", AdminController.saveCoupon);
+router.post("/coupons", requireAdmin, AdminController.saveCoupon);
+router.put("/coupons/:id", requireAdmin, AdminController.saveCoupon);
 router.delete("/coupons/:id", requireAdmin, AdminController.deleteCoupon);
 
 // 11. Categories & Products

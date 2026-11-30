@@ -125,11 +125,6 @@ function OrderDetails({ id, token }: { id: string; token: string }) {
           {/* TIẾN TRÌNH ĐƠN HÀNG (TIMELINE TRACKING) */}
           <div className="panel tracking-card" style={{ padding: 24, background: "#fff", border: "1px solid #e0e0e0" }}>
             <h2 style={{ fontSize: 16, margin: "0 0 16px" }}>Tiến trình đơn hàng</h2>
-            <p>Ngày đặt · {formatOrderDate(order.created_at)}</p>
-            <p>Ngày xác nhận · {formatOrderDate(order.confirmed_at)}</p>
-            <p>Ngày giao · {formatOrderDate(order.delivered_at)}</p>
-            <p>Ngày ghi nhận thu tiền · {formatOrderDate(order.paid_at)}</p>
-            <p>Ngày hoàn thành · {formatOrderDate(order.completed_at)}</p>
             {["cancelled", "delivery_failed", "returning", "returned"].includes(order.order_status) ? (
               <div style={{ padding: 14, background: "#fff1f0", color: "#b42318", borderRadius: 4, fontWeight: 600 }}>
                 {orderStatusText[order.order_status]}. {order.order_status === "delivery_failed" ? "Shop sẽ liên hệ để thống nhất giao lại hoặc hoàn hàng." : order.order_status === "returning" ? "Đơn đang được chuyển về shop để kiểm tra." : order.order_status === "returned" ? "Shop đã nhận và kiểm tra hàng hoàn; khoản hoàn tiền (nếu có) sẽ được đối soát riêng." : "Đơn hàng đã dừng xử lý."}

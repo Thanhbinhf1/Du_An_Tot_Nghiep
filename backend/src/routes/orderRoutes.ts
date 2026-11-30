@@ -1,8 +1,9 @@
 import { getAfterSales, previewAfterSale, createAfterSale } from "../controllers/afterSaleController.js";
 import { Router } from "express";
-import { protect } from "../middlewares/authMiddleware.js";
+import { protect, requireCustomerOnly } from "../middlewares/authMiddleware.js";
 import { OrderController } from "../controllers/orderController.js";
 import { LegacyOrderController } from "../controllers/legacyOrderController.js";
+import { orderCreateRateLimiter } from "../middlewares/securityMiddleware.js";
 
 const router = Router();
 
@@ -11,8 +12,8 @@ router.use(protect);
 // Khách hàng
 router.get("/my", OrderController.getMyOrders);
 router.get("/mine", LegacyOrderController.getMine);
-router.post("/quote", OrderController.quoteCheckout);
-router.post("/", (req, res, next) => {
+router.post("/quote", requireCustomerOnly, OrderController.quoteCheckout);
+router.post("/", requireCustomerOnly, orderCreateRateLimiter, (req, res, next) => {
   if (req.body?.address_id === undefined && req.body?.items !== undefined) {
     return LegacyOrderController.create(req, res, next);
   }

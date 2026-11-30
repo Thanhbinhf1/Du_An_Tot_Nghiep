@@ -262,7 +262,7 @@ export default function AdminPage() {
           {activeSection === "fulfillment" && <AdminFulfillment view={params.get("view")} initialSearch={initialSearch} request={adminRequest} paginatedRequest={adminRequestPage} isAdmin={isAdmin} />}
 
           {/* 5. THANH TOÁN */}
-          {activeSection === "payments" && <AdminPayments paginatedRequest={adminRequestPage} />}
+          {activeSection === "payments" && <AdminPayments request={adminRequest} paginatedRequest={adminRequestPage} isAdmin={isAdmin} />}
 
           {/* 6. KHÁCH HÀNG & PHÂN QUYỀN */}
           {(activeSection === "customers" || activeSection === "staff") && (

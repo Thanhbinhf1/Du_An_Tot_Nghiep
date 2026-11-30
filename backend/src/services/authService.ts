@@ -43,13 +43,18 @@ export class AuthService {
       if (!(typeof error === "object" && error !== null && "code" in error && error.code === 11000)) throw error;
       user = await User.findOne({ google_sub: profile.sub });
       if (!user && authoritativeEmail) {
-        // Google quản lý email Gmail/Workspace này, nên có thể khôi phục liên kết
-        // trên tài khoản cùng email mà không tạo một tài khoản mua sắm mới.
+        // Chỉ tự động liên kết với tài khoản khách hàng (không cho phép silent auto-link vào admin/staff),
+        // đồng thời gỡ mật khẩu local cũ và xoay vòng session_version để vô hiệu hóa phiên cũ.
         user = await User.findOneAndUpdate({
           email,
+          role: "customer",
           is_blocked: { $ne: true },
           google_sub: { $in: [null, "", profile.sub] },
-        }, { $set: { google_sub: profile.sub } }, {
+        }, {
+          $set: { google_sub: profile.sub, auth_provider: "google" },
+          $unset: { password: 1 },
+          $inc: { session_version: 1 },
+        }, {
           returnDocument: "after",
           runValidators: true,
         });

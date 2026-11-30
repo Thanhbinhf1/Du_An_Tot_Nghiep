@@ -12,7 +12,13 @@ type Advice = { _id: string; sku: string; productName: string; size: string; col
 type Point = { label: string; revenue: number; orders: number };
 type Data = {
   queues: Record<OrderQueue, number>;
-  metrics: { totalOrders: number; lowStockCount: number };
+  metrics: {
+    totalOrders: number;
+    lowStockCount: number;
+    totalRevenue?: number;
+    processingRevenue?: number;
+    processingRevenueOrders?: number;
+  };
   topProducts: Goods[];
   slowProducts: Goods[];
   restockRecommendations: Advice[];
@@ -179,8 +185,12 @@ export default function AdminDashboard({ request, onNavigate, mode }: { request:
   const visibleGroup = data.dailyRevenue?.length ? group : "month";
   const points = revenuePoints(data, visibleGroup);
   const revenue = (data.dailyRevenue?.length ? data.dailyRevenue.slice(-7) : data.monthlyRevenue.slice(-1)).reduce((total, point) => total + point.revenue, 0);
+  const totalRevenue = data.metrics.totalRevenue ?? revenue;
+  const processingRevenue = data.metrics.processingRevenue ?? 0;
+  const processingRevenueOrders = data.metrics.processingRevenueOrders ?? 0;
   const stats = [
-    { label: "Doanh thu hợp lệ", value: currency.format(revenue), note: data.dailyRevenue?.length ? "7 ngày gần nhất" : "Tháng hiện tại", icon: "revenue", tone: "green" },
+    { label: "Tổng doanh thu", value: currency.format(totalRevenue), note: `Đã hoàn thành · 7 ngày: ${currency.format(revenue)}`, icon: "revenue", tone: "green" },
+    { label: "Doanh thu đang xử lý", value: currency.format(processingRevenue), note: `${number.format(processingRevenueOrders)} đơn đang xử lý/giao (chuyển khi hoàn thành)`, icon: "payments", tone: "blue" },
     { label: "Tổng đơn hàng", value: number.format(data.metrics.totalOrders), note: "Tất cả trạng thái", icon: "orders", tone: "green" },
     { label: "Đơn đang xử lý", value: number.format(data.queues.ready + data.queues.packing), note: "Chờ xác nhận hoặc bàn giao", icon: "inventory", tone: "amber" },
     { label: "Đơn chờ hoàn tiền", value: number.format(data.queues.refund_due), note: "Cần ghi nhận đối soát", icon: "refund", tone: "red" },

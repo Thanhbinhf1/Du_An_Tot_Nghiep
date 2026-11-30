@@ -76,16 +76,20 @@ function OutfitCard({ look, active }: { look: Look; active: boolean }) {
   const priced = products.filter((product) => Boolean(product.variants?.length));
   const total = priced.reduce((sum, product) => sum + product.price, 0);
   const href = `${outfitHref(outfit._id)}#shop-the-look`;
-  return <article className="outfit-card">
+  const comboBadge = outfit.discount_value && outfit.discount_value > 0
+    ? `COMBO −${outfit.discount_type === "fixed" ? formatVnd(outfit.discount_value) : `${outfit.discount_value}%`}`
+    : "";
+  return <article className={`outfit-card${active ? " is-active" : ""}`}>
     <Link className="outfit-card-photo" href={href} scroll={false} aria-label={`Khám phá ${outfit.title}`}>
       <OutfitMedia look={look} sizes="(max-width: 800px) 46vw, 32vw" />
+      {comboBadge && <span className="outfit-combo-badge">{comboBadge}</span>}
     </Link>
     <div className="outfit-card-copy">
-      <p>{[outfit.style, `${products.length} sản phẩm`].filter(Boolean).join(" · ")}</p>
+      <p className="outfit-card-meta">{[outfit.style, outfit.occasion, `${products.length} món`].filter(Boolean).join(" · ")}</p>
       <h3>{outfit.title}</h3>
-      {priced.length > 0 && <p className="outfit-card-price">Tham khảo {formatVnd(total)}</p>}
+      {priced.length > 0 && <p className="outfit-card-price">Từ {formatVnd(total)}</p>}
       <Link className="fashion-text-link" href={href} scroll={false} aria-current={active ? "true" : undefined}>
-        Khám phá bộ phối <span aria-hidden="true">↗</span>
+        {active ? "Đang xem bộ này" : "Phối & mua ngay"} <span aria-hidden="true">↗</span>
       </Link>
     </div>
   </article>;
@@ -124,11 +128,21 @@ function available(variant: ProductVariant) {
   return variant.status && variant.stock_quantity > 0;
 }
 
+function pickPreferredVariant(variants: ProductVariant[]): ProductVariant | undefined {
+  const preferredOrder = ["M", "L", "S", "XL", "XS"];
+  for (const size of preferredOrder) {
+    const found = variants.find((v) => v.size.trim().toUpperCase() === size);
+    if (found) return found;
+  }
+  return variants[0];
+}
+
 function startingChoice(product: Product): Choice {
   const choices = product.variants?.filter(available) ?? [];
   const color = choices[0]?.color ?? product.variants?.[0]?.color ?? "";
   const sizes = choices.filter((variant) => variant.color === color);
-  return { included: Boolean(choices.length), color, variantId: sizes.length === 1 ? sizes[0]._id : "" };
+  const picked = pickPreferredVariant(sizes);
+  return { included: Boolean(choices.length), color, variantId: picked?._id ?? "" };
 }
 
 function ColorSwatchSelector({ variants, color, onChange }: { variants: ProductVariant[]; color: string; onChange: (value: string) => void }) {
@@ -168,13 +182,14 @@ function OutfitProductCard({ product, choice, variant, onChange, hasChart, busy 
   const price = variant ? variant.sale_price ?? variant.price : product.price;
   const original = variant?.price ?? product.originalPrice;
   const href = `/product/${product.id}${choice.color ? `?color=${encodeURIComponent(choice.color)}` : ""}`;
-  return <article className="outfit-product" aria-labelledby={`look-product-${product.id}`}>
+  const isIncluded = choice.included && inStock;
+  return <article className={`outfit-product${isIncluded ? " is-included" : " is-excluded"}`} aria-labelledby={`look-product-${product.id}`}>
     <div className="outfit-product-photo"><FashionImage src={photo} alt={product.name} sizes="96px" /></div>
     <div className="outfit-product-content">
       <div className="outfit-product-heading">
         <h3 id={`look-product-${product.id}`}><Link href={href}>{product.name}</Link></h3>
-        <label className="outfit-check">
-          <input type="checkbox" aria-label={`Chọn mua ${product.name}`} checked={choice.included && inStock} disabled={!inStock || busy}
+        <label className="outfit-check" title={isIncluded ? "Bỏ chọn món này" : "Chọn mua món này"}>
+          <input type="checkbox" aria-label={`Chọn mua ${product.name}`} checked={isIncluded} disabled={!inStock || busy}
             onChange={(event) => onChange({ ...choice, included: event.target.checked })} />
         </label>
       </div>
@@ -186,33 +201,71 @@ function OutfitProductCard({ product, choice, variant, onChange, hasChart, busy 
         {!!variants.length && <ColorSwatchSelector variants={variants} color={choice.color} onChange={(color) => {
           const next = variants.filter((item) => item.color === color && available(item));
           const sameSize = next.find((item) => item.size === variant?.size);
-          onChange({ ...choice, color, variantId: sameSize?._id ?? (next.length === 1 ? next[0]._id : "") });
+          const fallback = pickPreferredVariant(next);
+          onChange({ ...choice, color, variantId: sameSize?._id ?? fallback?._id ?? "" });
         }} />}
         {!!colorVariants.length && <SizeSelector variants={colorVariants} variantId={choice.variantId} onChange={(variantId) => onChange({ ...choice, variantId })} />}
       </fieldset>
-      <p className={`outfit-stock${!inStock ? " unavailable" : ""}`}>
-        {!inStock ? variants.length ? "Hết hàng" : "Chưa mở bán" : variant ? "Còn hàng" : "Chọn kích cỡ để mua"}
-      </p>
-      <div className="outfit-product-links">
-        <Link className="fashion-text-link" href={href}>Xem chi tiết ↗</Link>
-        {hasChart && <Link className="fashion-text-link" href={sizeGuideHref({ productId: product.id })}>Tư vấn size ↗</Link>}
+      <div className="outfit-product-meta-row">
+        <p className={`outfit-stock${!inStock ? " unavailable" : ""}`}>
+          {!inStock ? variants.length ? "Hết hàng" : "Chưa mở bán" : variant ? "Còn hàng" : "Chọn kích cỡ để mua"}
+        </p>
+        <div className="outfit-product-links">
+          <Link className="fashion-text-link" href={href}>Chi tiết ↗</Link>
+          {hasChart && <Link className="fashion-text-link" href={sizeGuideHref({ productId: product.id })}>Bảng size ↗</Link>}
+        </div>
       </div>
     </div>
   </article>;
 }
 
-function OutfitPriceSummary({ rows, pending, children }: { rows: ProductVariant[]; pending: number; children: React.ReactNode }) {
+function OutfitPriceSummary({
+  rows,
+  pending,
+  outfit,
+  requiredCount,
+  children,
+}: {
+  rows: ProductVariant[];
+  pending: number;
+  outfit: Outfit;
+  requiredCount: number;
+  children: React.ReactNode;
+}) {
   const subtotal = rows.reduce((sum, variant) => sum + variant.price, 0);
-  const total = rows.reduce((sum, variant) => sum + (variant.sale_price ?? variant.price), 0);
+  const saleTotal = rows.reduce((sum, variant) => sum + (variant.sale_price ?? variant.price), 0);
+  const hasCombo = Boolean(outfit.discount_value && outfit.discount_value > 0 && requiredCount >= 2);
+  const isFullSet = hasCombo && pending === 0 && rows.length >= requiredCount;
+  const comboDiscount = isFullSet && outfit.discount_value
+    ? outfit.discount_type === "fixed"
+      ? Math.min(saleTotal, Math.round(outfit.discount_value))
+      : Math.round((saleTotal * Math.min(100, outfit.discount_value)) / 100)
+    : 0;
+  const finalTotal = Math.max(0, saleTotal - comboDiscount);
+  const comboLabel = outfit.discount_type === "fixed"
+    ? formatVnd(outfit.discount_value ?? 0)
+    : `${outfit.discount_value ?? 0}%`;
+
   return <div className="outfit-summary">
     <h3>Tóm tắt giỏ hàng</h3>
     <dl>
-      <div><dt>Sản phẩm đã chọn</dt><dd>{rows.length + pending}</dd></div>
+      <div><dt>Sản phẩm đã chọn</dt><dd>{rows.length + pending} / {requiredCount}</dd></div>
       <div><dt>Tạm tính</dt><dd>{formatVnd(subtotal)}</dd></div>
-      {total < subtotal && <div><dt>Giảm giá sản phẩm</dt><dd>−{formatVnd(subtotal - total)}</dd></div>}
-      <div className="outfit-total"><dt>Tổng tiền</dt><dd>{formatVnd(total)}</dd></div>
+      {saleTotal < subtotal && <div><dt>Giảm giá sản phẩm</dt><dd>−{formatVnd(subtotal - saleTotal)}</dd></div>}
+      {comboDiscount > 0 && (
+        <div style={{ color: "#0f6b4b", fontWeight: 600 }}>
+          <dt>Ưu đãi Combo đủ bộ (−{comboLabel})</dt>
+          <dd>−{formatVnd(comboDiscount)}</dd>
+        </div>
+      )}
+      <div className="outfit-total"><dt>Tổng tiền dự kiến</dt><dd>{formatVnd(finalTotal)}</dd></div>
     </dl>
     {pending > 0 && <p role="status">Chọn kích cỡ cho {pending} món còn lại để tính tổng.</p>}
+    {hasCombo && !isFullSet && pending === 0 && (
+      <p role="status" style={{ fontSize: 13, color: "#475569" }}>
+        Chọn đủ <strong>{requiredCount} món</strong> trong bộ để tự động nhận ưu đãi Combo <strong>−{comboLabel}</strong> (mua lẻ vẫn tính giá từng món).
+      </p>
+    )}
     {children}
   </div>;
 }
@@ -221,7 +274,8 @@ function OutfitDetail({ look }: { look: Look }) {
   const { outfit, products } = look;
   const section = useRef<HTMLElement>(null);
   const locked = useRef(false);
-  const { token } = useDemoAuth();
+  const { token, role } = useDemoAuth();
+  const isAdminAccount = role === "admin" || role === "staff";
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
@@ -297,14 +351,30 @@ function OutfitDetail({ look }: { look: Look }) {
           hasChart={outfit.size_guide_product_ids?.includes(product.id) ?? false}
           onChange={(next) => setChoices((current) => ({ ...current, [product.id]: next }))} />)
         : <p className="fashion-notice">Bộ phối này hiện chưa có sản phẩm đang bán.</p>}
-      <OutfitPriceSummary rows={selected.map((entry) => entry.variant)} pending={pending}>
+      <OutfitPriceSummary
+        rows={selected.map((entry) => entry.variant)}
+        pending={pending}
+        outfit={outfit}
+        requiredCount={outfit.product_ids.length}
+      >
         <div className="outfit-summary-actions">
-          {token || !rows.some(({ product }) => product.inStock)
-            ? <button type="button" className="fashion-button primary" disabled={busy || !selected.length || pending > 0}
-              onClick={() => void addSelected()}>{busy ? "Đang thêm vào giỏ…" : "Thêm sản phẩm đã chọn vào giỏ"}</button>
-            : <Link href={`/dang-nhap?returnTo=${encodeURIComponent(`${outfitHref(outfit._id)}#shop-the-look`)}`}
-              className="fashion-button primary">Đăng nhập để thêm vào giỏ</Link>}
-          <Link href="/cart" className="fashion-button">Xem giỏ hàng</Link>
+          {isAdminAccount ? (
+            <>
+              <p className="fashion-notice" role="status" style={{ margin: 0 }}>
+                Tài khoản quản trị chỉ xem bộ phối, không thể thực hiện mua hàng.
+              </p>
+              <Link href="/admin/outfits" className="fashion-button primary">Quản lý bộ phối</Link>
+            </>
+          ) : (
+            <>
+              {token || !rows.some(({ product }) => product.inStock)
+                ? <button type="button" className="fashion-button primary" disabled={busy || !selected.length || pending > 0}
+                  onClick={() => void addSelected()}>{busy ? "Đang thêm vào giỏ…" : "Thêm sản phẩm đã chọn vào giỏ"}</button>
+                : <Link href={`/dang-nhap?returnTo=${encodeURIComponent(`${outfitHref(outfit._id)}#shop-the-look`)}`}
+                  className="fashion-button primary">Đăng nhập để thêm vào giỏ</Link>}
+              <Link href="/cart" className="fashion-button">Xem giỏ hàng</Link>
+            </>
+          )}
         </div>
         {!!added.length && <p className="outfit-feedback" role="status"><strong>Đã thêm vào giỏ:</strong> {added.join(", ")}.</p>}
         {!!failures.length && <div className="fashion-notice" role="alert"><strong>Chưa thêm được:</strong><ul>{failures.map((line) => <li key={line}>{line}</li>)}</ul></div>}
